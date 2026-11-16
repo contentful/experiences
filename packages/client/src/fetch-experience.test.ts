@@ -1,10 +1,17 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { PortableRenderPlan } from '@contentful/experiences-sdk-core';
+import { describe, it, expect, expectTypeOf, vi, beforeEach } from 'vitest';
 import {
   ContentfulViewDeliveryClient,
   ContentfulViewDelivery,
 } from '@contentful/experience-delivery';
 import { ExperienceFetchError } from './errors.js';
-import { fetchExperience, type PersonalizationOptions } from './fetch-experience.js';
+import {
+  fetchExperience,
+  fetchExperiencePayload,
+  type PersonalizationOptions,
+  type ExperienceOptions,
+  type DestinationRedirectResult,
+} from './fetch-experience.js';
 
 const {
   mockGet,
@@ -13,7 +20,6 @@ const {
   mockResolveByNodeIdWithOverrides,
   mockResolveByPath,
   mockResolveByPathWithOverrides,
-  mockPreviewDestination,
   mockPayload,
   mockDestinationExperience,
   mockPlan,
@@ -65,23 +71,6 @@ const {
     .fn()
     .mockResolvedValue({ experiences: [{ path: '/', experience: mockDestinationExperience }] });
 
-  // `client.destination.preview.*`, kept apart from the unscoped mocks so each
-  // test can assert which of the two sub-clients a call reached.
-  const mockPreviewDestination = {
-    resolveByNodeId: vi
-      .fn()
-      .mockResolvedValue({ experiences: [{ path: '/', experience: mockDestinationExperience }] }),
-    resolveByNodeIdWithOverrides: vi
-      .fn()
-      .mockResolvedValue({ experiences: [{ path: '/', experience: mockDestinationExperience }] }),
-    resolveByPath: vi
-      .fn()
-      .mockResolvedValue({ experiences: [{ path: '/', experience: mockDestinationExperience }] }),
-    resolveByPathWithOverrides: vi
-      .fn()
-      .mockResolvedValue({ experiences: [{ path: '/', experience: mockDestinationExperience }] }),
-  };
-
   return {
     mockGet,
     mockGetWithOverrides,
@@ -89,7 +78,6 @@ const {
     mockResolveByNodeIdWithOverrides,
     mockResolveByPath,
     mockResolveByPathWithOverrides,
-    mockPreviewDestination,
     mockPayload,
     mockDestinationExperience,
     mockPlan,
@@ -120,7 +108,6 @@ vi.mock('@contentful/experience-delivery', () => {
         resolveByNodeIdWithOverrides: mockResolveByNodeIdWithOverrides,
         resolveByPath: mockResolveByPath,
         resolveByPathWithOverrides: mockResolveByPathWithOverrides,
-        preview: mockPreviewDestination,
       },
     })),
     // Real package exposes `NotFoundError` under the `ContentfulViewDelivery`
@@ -150,7 +137,14 @@ const personalization = {
       timestamp: '2026-10-09T00:00:00.000Z',
       originalTimestamp: '2026-10-09T00:00:00.000Z',
       sentAt: '2026-10-09T00:00:00.000Z',
-      properties: { path: '/', query: {}, referrer: '', search: '', url: '/', title: 'Home' },
+      properties: {
+        path: '/',
+        query: { utm: ['a', 'b'], q: 'x y' },
+        referrer: '',
+        search: '',
+        url: '/',
+        title: 'Home',
+      },
     },
   ],
 } satisfies PersonalizationOptions;
@@ -214,98 +208,14 @@ describe('fetchExperience', () => {
       expect(ContentfulViewDeliveryClient).not.toHaveBeenCalled();
       expect(mockGet).toHaveBeenCalledWith('exp-1', { locale: undefined });
     });
-
-    it('ignores the preview flag when a pre-made client is provided', async () => {
-      const client = new ContentfulViewDeliveryClient({
-        token: 'token-123',
-        spaceId: 'space-1',
-        environmentId: 'master',
-      });
-      vi.mocked(ContentfulViewDeliveryClient).mockClear();
-
-      await fetchExperience(experienceOptions, { client, preview: true }, resolveOptions);
-
-      expect(ContentfulViewDeliveryClient).not.toHaveBeenCalled();
-    });
   });
 
-  describe('preview toggle', () => {
-    it('uses accessToken and default host when preview is unset', async () => {
-      await fetchExperience(
-        experienceOptions,
-        { accessToken: 'delivery-token', previewToken: 'preview-token' },
-        resolveOptions
-      );
+  describe('delivery configuration', () => {
+    it('uses accessToken and default host', async () => {
+      await fetchExperience(experienceOptions, { accessToken: 'delivery-token' }, resolveOptions);
 
       expect(ContentfulViewDeliveryClient).toHaveBeenCalledWith(
         expect.objectContaining({ token: 'delivery-token', baseUrl: undefined })
-      );
-    });
-
-    it('uses accessToken and default host when preview is explicitly false', async () => {
-      await fetchExperience(
-        experienceOptions,
-        {
-          accessToken: 'delivery-token',
-          previewToken: 'preview-token',
-          preview: false,
-        },
-        resolveOptions
-      );
-
-      expect(ContentfulViewDeliveryClient).toHaveBeenCalledWith(
-        expect.objectContaining({ token: 'delivery-token', baseUrl: undefined })
-      );
-    });
-
-    it('uses previewToken and the preview host when preview is true', async () => {
-      await fetchExperience(
-        experienceOptions,
-        {
-          accessToken: 'delivery-token',
-          previewToken: 'preview-token',
-          preview: true,
-        },
-        resolveOptions
-      );
-
-      expect(ContentfulViewDeliveryClient).toHaveBeenCalledWith(
-        expect.objectContaining({
-          token: 'preview-token',
-          baseUrl: 'https://preview.xdn.contentful.com',
-        })
-      );
-    });
-
-    it('throws when preview is true but previewToken is missing', async () => {
-      await expect(
-        fetchExperience(
-          experienceOptions,
-          { accessToken: 'delivery-token', preview: true },
-          resolveOptions
-        )
-      ).rejects.toThrow(
-        'fetchExperience() called with preview: true but no previewToken was provided'
-      );
-    });
-
-    it('uses an explicit custom host with the preview token when preview is true', async () => {
-      await fetchExperience(
-        experienceOptions,
-        {
-          accessToken: 'delivery-token',
-          previewToken: 'preview-token',
-          preview: true,
-          host: 'https://preview-staging.example.com',
-        },
-        resolveOptions
-      );
-
-      expect(ContentfulViewDeliveryClient).toHaveBeenCalledWith(
-        expect.objectContaining({
-          token: 'preview-token',
-          baseUrl: 'https://preview-staging.example.com',
-        })
       );
     });
 
@@ -574,10 +484,9 @@ describe('fetchExperience — personalization', () => {
     expect(mockGet).not.toHaveBeenCalled();
     expect(mockGetWithOverrides).toHaveBeenCalledWith('exp-1', {
       locale: 'en-US',
-      extensions: { personalization: expected },
+      extensions: { personalization: { ...expected, preflight: false } },
     });
   });
-
   it('forwards personalization and source-map extensions together', async () => {
     await fetchExperience(
       { ...experienceOptions, personalization, extensions: { sourceMap: {} } },
@@ -588,7 +497,7 @@ describe('fetchExperience — personalization', () => {
     expect(mockGetWithOverrides).toHaveBeenCalledWith('exp-1', {
       locale: undefined,
       extensions: {
-        personalization,
+        personalization: { ...personalization, preflight: false },
         sourceMap: {},
       },
     });
@@ -613,6 +522,7 @@ describe('fetchExperience — destinationId + nodeId', () => {
     await fetchExperience(destinationOptions, { accessToken: 'token-123' }, resolveOptions);
 
     expect(mockResolveByNodeId).toHaveBeenCalledWith('dest-1', 'node-1');
+    expect(mockResolveByNodeIdWithOverrides).not.toHaveBeenCalled();
   });
 
   it('resolves the first hydrated experience through resolveExperience and returns the plan', async () => {
@@ -690,183 +600,26 @@ describe('fetchExperience — destinationId + nodeId', () => {
     expect((rejection as ExperienceFetchError).message).toContain('zero Experiences');
   });
 
-  it('uses destination.preview.resolveByNodeId, the preview token and the preview host when preview is true', async () => {
-    await fetchExperience(
-      destinationOptions,
-      { accessToken: 'delivery-token', previewToken: 'preview-token', preview: true },
-      resolveOptions
-    );
-
-    expect(ContentfulViewDeliveryClient).toHaveBeenCalledWith(
-      expect.objectContaining({
-        token: 'preview-token',
-        baseUrl: 'https://preview.xdn.contentful.com',
-        spaceId: 'space-1',
-      })
-    );
-    expect(mockPreviewDestination.resolveByNodeId).toHaveBeenCalledWith('dest-1', 'node-1');
-    expect(mockResolveByNodeId).not.toHaveBeenCalled();
-  });
-
-  it('requires a previewToken for a preview destination fetch with inline credentials', async () => {
-    await expect(
-      fetchExperience(
-        destinationOptions,
-        { accessToken: 'delivery-token', preview: true },
-        resolveOptions
-      )
-    ).rejects.toThrow('previewToken');
-    expect(mockPreviewDestination.resolveByNodeId).not.toHaveBeenCalled();
-  });
-
-  it('reads the given environmentId with inline credentials and preview: true (node id)', async () => {
-    await fetchExperience(
-      { ...destinationOptions, environmentId: 'staging' },
-      { accessToken: 'delivery-token', previewToken: 'preview-token', preview: true },
-      resolveOptions
-    );
-
-    expect(ContentfulViewDeliveryClient).toHaveBeenCalledWith(
-      expect.objectContaining({ token: 'preview-token', environmentId: 'staging' })
-    );
-    expect(mockPreviewDestination.resolveByNodeId).toHaveBeenCalled();
-  });
-
-  it('defaults to master when preview is true and no environmentId is given (node id)', async () => {
-    await fetchExperience(
-      destinationOptions,
-      { accessToken: 'delivery-token', previewToken: 'preview-token', preview: true },
-      resolveOptions
-    );
-
-    expect(ContentfulViewDeliveryClient).toHaveBeenCalledWith(
-      expect.objectContaining({ environmentId: 'master' })
-    );
-  });
-
-  it('throws when environmentId is set without preview: true (node id)', async () => {
-    await expect(
-      fetchExperience(
-        { ...destinationOptions, environmentId: 'staging' },
-        { accessToken: 'delivery-token', previewToken: 'preview-token' },
-        resolveOptions
-      )
-    ).rejects.toThrow('environmentId but not preview: true');
-    expect(mockResolveByNodeId).not.toHaveBeenCalled();
-  });
-
-  it('throws when environmentId is combined with a caller-supplied client (node id)', async () => {
-    const client = new ContentfulViewDeliveryClient({
-      token: 'preview-token',
-      spaceId: 'space-1',
-      environmentId: 'master',
-    });
-
-    await expect(
-      fetchExperience(
-        { ...destinationOptions, environmentId: 'staging' },
-        { client, preview: true },
-        resolveOptions
-      )
-    ).rejects.toThrow('environmentId and a pre-made client');
-    expect(mockPreviewDestination.resolveByNodeId).not.toHaveBeenCalled();
-  });
-
-  it('uses destination.preview.resolveByNodeId for a caller-supplied client when preview is true', async () => {
-    const client = new ContentfulViewDeliveryClient({
-      token: 'preview-token',
-      spaceId: 'space-1',
-      environmentId: 'staging',
-    });
-    vi.mocked(ContentfulViewDeliveryClient).mockClear();
-
-    await fetchExperience(destinationOptions, { client, preview: true }, resolveOptions);
-
-    expect(mockPreviewDestination.resolveByNodeId).toHaveBeenCalledWith('dest-1', 'node-1');
-    expect(mockResolveByNodeId).not.toHaveBeenCalled();
-    expect(ContentfulViewDeliveryClient).not.toHaveBeenCalled();
-  });
-
-  it('keeps the unscoped destination.resolveByNodeId for a caller-supplied client without preview', async () => {
-    const client = new ContentfulViewDeliveryClient({
-      token: 'token-123',
-      spaceId: 'space-1',
-      environmentId: 'master',
-    });
-
-    await fetchExperience(destinationOptions, { client }, resolveOptions);
-
-    expect(mockResolveByNodeId).toHaveBeenCalledWith('dest-1', 'node-1');
-    expect(mockPreviewDestination.resolveByNodeId).not.toHaveBeenCalled();
-  });
-
-  it('keeps the unscoped destination.resolveByNodeId when preview is false', async () => {
-    await fetchExperience(
-      destinationOptions,
-      { accessToken: 'delivery-token', previewToken: 'preview-token', preview: false },
-      resolveOptions
-    );
-
-    expect(ContentfulViewDeliveryClient).toHaveBeenCalledWith(
-      expect.objectContaining({ token: 'delivery-token', baseUrl: undefined })
-    );
-    expect(mockResolveByNodeId).toHaveBeenCalledWith('dest-1', 'node-1');
-    expect(mockPreviewDestination.resolveByNodeId).not.toHaveBeenCalled();
-  });
-
-  it('points at the preview host in the error when a preview node fetch fails', async () => {
-    const client = new ContentfulViewDeliveryClient({
-      token: 'token-123',
-      spaceId: 'space-1',
-      environmentId: 'master',
-    });
-    mockPreviewDestination.resolveByNodeId.mockRejectedValueOnce(new Error('403 Forbidden'));
-
-    const rejection: unknown = await fetchExperience(
-      destinationOptions,
-      { client, preview: true },
-      resolveOptions
-    ).catch((e) => e);
-
-    expect(rejection).toBeInstanceOf(ExperienceFetchError);
-    expect((rejection as ExperienceFetchError).message).toContain('403 Forbidden');
-    expect((rejection as ExperienceFetchError).message).toContain(
-      'built for the preview host with a preview token'
-    );
-  });
-
-  it('does not mention the preview host in a delivery node fetch error', async () => {
-    mockResolveByNodeId.mockRejectedValueOnce(new Error('503 Service Unavailable'));
-
-    const rejection: unknown = await fetchExperience(
-      destinationOptions,
-      { accessToken: 'delivery-token' },
-      resolveOptions
-    ).catch((e) => e);
-
-    expect(rejection).toBeInstanceOf(ExperienceFetchError);
-    expect((rejection as ExperienceFetchError).message).not.toContain('preview host');
-  });
-
   it('rejects extensions on destination-shaped options at compile time', () => {
-    // @ts-expect-error — extensions is not a member of ByDestinationNodeIdExperienceOptions,
-    // and TS cannot fall back to ByIdExperienceOptions here because destinationOptions'
-    // required destinationId/nodeId aren't part of that member either — a real compile error.
-    void fetchExperience(
-      { ...destinationOptions, extensions: { sourceMap: {} } },
-      { accessToken: 'token-123' },
-      resolveOptions
-    );
+    const invalidCall = () =>
+      fetchExperience(
+        // @ts-expect-error — destination selectors do not support extensions.
+        { ...destinationOptions, extensions: { sourceMap: {} } },
+        { accessToken: 'token-123' },
+        resolveOptions
+      );
+    expectTypeOf(invalidCall).toBeFunction();
   });
 
   it('rejects mixing experienceId with destinationId at compile time', () => {
-    // @ts-expect-error — experienceId and destinationId/nodeId belong to different
-    // members of the ExperienceOptions union; no combination of extra keys satisfies both.
-    void fetchExperience(
-      { ...destinationOptions, experienceId: 'exp-1' },
-      { accessToken: 'token-123' },
-      resolveOptions
-    );
+    const invalidCall = () =>
+      fetchExperience(
+        // @ts-expect-error — Experience and Destination selectors are exclusive.
+        { ...destinationOptions, experienceId: 'exp-1' },
+        { accessToken: 'token-123' },
+        resolveOptions
+      );
+    expectTypeOf(invalidCall).toBeFunction();
   });
 });
 
@@ -888,6 +641,7 @@ describe('fetchExperience — destinationId + path', () => {
     await fetchExperience(destinationOptions, { accessToken: 'token-123' }, resolveOptions);
 
     expect(mockResolveByPath).toHaveBeenCalledWith('dest-1', { path: '/products' });
+    expect(mockResolveByPathWithOverrides).not.toHaveBeenCalled();
   });
 
   it('resolves the first hydrated experience through resolveExperience and returns the plan', async () => {
@@ -965,146 +719,26 @@ describe('fetchExperience — destinationId + path', () => {
     expect((rejection as ExperienceFetchError).message).toContain('zero Experiences');
   });
 
-  it('uses destination.preview.resolveByPath, the preview token and the preview host when preview is true', async () => {
-    await fetchExperience(
-      destinationOptions,
-      { accessToken: 'delivery-token', previewToken: 'preview-token', preview: true },
-      resolveOptions
-    );
-
-    expect(ContentfulViewDeliveryClient).toHaveBeenCalledWith(
-      expect.objectContaining({
-        token: 'preview-token',
-        baseUrl: 'https://preview.xdn.contentful.com',
-        spaceId: 'space-1',
-      })
-    );
-    expect(mockPreviewDestination.resolveByPath).toHaveBeenCalledWith('dest-1', {
-      path: '/products',
-    });
-    expect(mockResolveByPath).not.toHaveBeenCalled();
-  });
-
-  it('reads the given environmentId with inline credentials and preview: true (path)', async () => {
-    await fetchExperience(
-      { ...destinationOptions, environmentId: 'staging' },
-      { accessToken: 'delivery-token', previewToken: 'preview-token', preview: true },
-      resolveOptions
-    );
-
-    expect(ContentfulViewDeliveryClient).toHaveBeenCalledWith(
-      expect.objectContaining({ token: 'preview-token', environmentId: 'staging' })
-    );
-    expect(mockPreviewDestination.resolveByPath).toHaveBeenCalled();
-  });
-
-  it('defaults to master when preview is true and no environmentId is given (path)', async () => {
-    await fetchExperience(
-      destinationOptions,
-      { accessToken: 'delivery-token', previewToken: 'preview-token', preview: true },
-      resolveOptions
-    );
-
-    expect(ContentfulViewDeliveryClient).toHaveBeenCalledWith(
-      expect.objectContaining({ environmentId: 'master' })
-    );
-  });
-
-  it('throws when environmentId is set without preview: true (path)', async () => {
-    await expect(
-      fetchExperience(
-        { ...destinationOptions, environmentId: 'staging' },
-        { accessToken: 'delivery-token', previewToken: 'preview-token' },
-        resolveOptions
-      )
-    ).rejects.toThrow('environmentId but not preview: true');
-    expect(mockResolveByPath).not.toHaveBeenCalled();
-  });
-
-  it('throws when environmentId is combined with a caller-supplied client (path)', async () => {
-    const client = new ContentfulViewDeliveryClient({
-      token: 'preview-token',
-      spaceId: 'space-1',
-      environmentId: 'master',
-    });
-
-    await expect(
-      fetchExperience(
-        { ...destinationOptions, environmentId: 'staging' },
-        { client, preview: true },
-        resolveOptions
-      )
-    ).rejects.toThrow('environmentId and a pre-made client');
-    expect(mockPreviewDestination.resolveByPath).not.toHaveBeenCalled();
-  });
-
-  it('uses destination.preview.resolveByPath for a caller-supplied client when preview is true', async () => {
-    const client = new ContentfulViewDeliveryClient({
-      token: 'preview-token',
-      spaceId: 'space-1',
-      environmentId: 'staging',
-    });
-
-    await fetchExperience(destinationOptions, { client, preview: true }, resolveOptions);
-
-    expect(mockPreviewDestination.resolveByPath).toHaveBeenCalledWith('dest-1', {
-      path: '/products',
-    });
-    expect(mockResolveByPath).not.toHaveBeenCalled();
-  });
-
-  it('keeps the unscoped destination.resolveByPath for a caller-supplied client without preview', async () => {
-    const client = new ContentfulViewDeliveryClient({
-      token: 'token-123',
-      spaceId: 'space-1',
-      environmentId: 'master',
-    });
-
-    await fetchExperience(destinationOptions, { client }, resolveOptions);
-
-    expect(mockResolveByPath).toHaveBeenCalledWith('dest-1', { path: '/products' });
-    expect(mockPreviewDestination.resolveByPath).not.toHaveBeenCalled();
-  });
-
-  it('points at the preview host in the error when a preview path fetch fails', async () => {
-    const client = new ContentfulViewDeliveryClient({
-      token: 'token-123',
-      spaceId: 'space-1',
-      environmentId: 'master',
-    });
-    mockPreviewDestination.resolveByPath.mockRejectedValueOnce(new Error('403 Forbidden'));
-
-    const rejection: unknown = await fetchExperience(
-      destinationOptions,
-      { client, preview: true },
-      resolveOptions
-    ).catch((e) => e);
-
-    expect(rejection).toBeInstanceOf(ExperienceFetchError);
-    expect((rejection as ExperienceFetchError).message).toContain(
-      'built for the preview host with a preview token'
-    );
-  });
-
   it('rejects extensions on destination-shaped options at compile time', () => {
-    // @ts-expect-error — extensions is not a member of ByDestinationPathExperienceOptions,
-    // and TS cannot fall back to ByIdExperienceOptions here because destinationOptions'
-    // required destinationId/path aren't part of that member either — a real compile error.
-    void fetchExperience(
-      { ...destinationOptions, extensions: { sourceMap: {} } },
-      { accessToken: 'token-123' },
-      resolveOptions
-    );
+    const invalidCall = () =>
+      fetchExperience(
+        // @ts-expect-error — destination selectors do not support extensions.
+        { ...destinationOptions, extensions: { sourceMap: {} } },
+        { accessToken: 'token-123' },
+        resolveOptions
+      );
+    expectTypeOf(invalidCall).toBeFunction();
   });
 
   it('rejects mixing experienceId with destinationId at compile time', () => {
-    // @ts-expect-error — experienceId and destinationId/path belong to different
-    // members of the ExperienceOptions union; no combination of extra keys satisfies both.
-    void fetchExperience(
-      { ...destinationOptions, experienceId: 'exp-1' },
-      { accessToken: 'token-123' },
-      resolveOptions
-    );
+    const invalidCall = () =>
+      fetchExperience(
+        // @ts-expect-error — Experience and Destination selectors are exclusive.
+        { ...destinationOptions, experienceId: 'exp-1' },
+        { accessToken: 'token-123' },
+        resolveOptions
+      );
+    expectTypeOf(invalidCall).toBeFunction();
   });
 });
 
@@ -1136,7 +770,9 @@ describe('fetchExperience — destination personalization', () => {
     profileId: 'profile-1',
     events: [pageEvent],
   };
-  const expectedExtensions = { personalization: destinationPersonalization };
+  const expectedExtensions = {
+    personalization: { ...destinationPersonalization, preflight: false },
+  };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -1144,13 +780,6 @@ describe('fetchExperience — destination personalization', () => {
     mockResolveByNodeIdWithOverrides.mockResolvedValue(destinationResponse);
     mockResolveByPath.mockResolvedValue(destinationResponse);
     mockResolveByPathWithOverrides.mockResolvedValue(destinationResponse);
-  });
-
-  it('keeps the cacheable GET for node id when personalization is not set', async () => {
-    await fetchExperience(nodeOptions, { accessToken: 'token-123' }, resolveOptions);
-
-    expect(mockResolveByNodeId).toHaveBeenCalledWith('dest-1', 'node-1');
-    expect(mockResolveByNodeIdWithOverrides).not.toHaveBeenCalled();
   });
 
   it('routes node id to resolveByNodeIdWithOverrides with the personalization extension', async () => {
@@ -1166,13 +795,6 @@ describe('fetchExperience — destination personalization', () => {
     });
   });
 
-  it('sends only path when personalization is not set on a path fetch', async () => {
-    await fetchExperience(pathOptions, { accessToken: 'token-123' }, resolveOptions);
-
-    expect(mockResolveByPath).toHaveBeenCalledWith('dest-1', { path: '/products' });
-    expect(mockResolveByPathWithOverrides).not.toHaveBeenCalled();
-  });
-
   it('passes the personalization extension to resolveByPathWithOverrides', async () => {
     await fetchExperience(
       { ...pathOptions, personalization: destinationPersonalization },
@@ -1184,20 +806,6 @@ describe('fetchExperience — destination personalization', () => {
     expect(mockResolveByPathWithOverrides).toHaveBeenCalledWith('dest-1', {
       path: '/products',
       extensions: expectedExtensions,
-    });
-  });
-
-  it('forwards a profile id on its own, with no events', async () => {
-    await fetchExperience(
-      { ...pathOptions, personalization: { profileId: 'profile-1' } },
-      { accessToken: 'token-123' },
-      resolveOptions
-    );
-
-    expect(mockResolveByPath).not.toHaveBeenCalled();
-    expect(mockResolveByPathWithOverrides).toHaveBeenCalledWith('dest-1', {
-      path: '/products',
-      extensions: { personalization: { profileId: 'profile-1' } },
     });
   });
 
@@ -1227,36 +835,139 @@ describe('fetchExperience — destination personalization', () => {
 
     expect(result).toEqual({ redirect: { path: '/new-path' } });
   });
+});
 
-  it('uses destination.preview.resolveByPathWithOverrides for a personalized preview fetch', async () => {
-    await fetchExperience(
-      { ...pathOptions, personalization: { profileId: 'profile-1' } },
-      { accessToken: 'token-123', previewToken: 'preview-1', preview: true },
-      resolveOptions
-    );
+describe('Experience selector validation', () => {
+  beforeEach(() => vi.clearAllMocks());
 
-    expect(mockPreviewDestination.resolveByPathWithOverrides).toHaveBeenCalledWith('dest-1', {
-      path: '/products',
-      extensions: { personalization: { profileId: 'profile-1' } },
+  const invalidSelectors = [
+    null,
+    undefined,
+    'private-selector-value',
+    {},
+    { experienceId: '' },
+    { experienceId: 42 },
+    { destinationId: 'destination' },
+    { path: '/private-selector-value' },
+    { destinationId: 'destination', path: '/', nodeId: 'node' },
+    { experienceId: 'private-selector-value', destinationId: 'destination', path: '/' },
+    { experienceId: 'private-selector-value', path: '/' },
+    { destinationId: '', path: '/' },
+    { destinationId: 'destination', nodeId: null },
+    { destinationId: 'destination', path: 42 },
+    { destinationId: 'destination', path: 'private-selector-value' },
+    ...[{ path: '/' }, { nodeId: 'node' }].flatMap((selector) =>
+      ['parameters', 'extensions'].flatMap((field) =>
+        [{}, null, false, 'private-selector-value', { secret: 'private-selector-value' }].map(
+          (value) => ({ destinationId: 'destination', ...selector, [field]: value })
+        )
+      )
+    ),
+  ];
+
+  it.each(invalidSelectors.map((selector, index) => ({ selector, index })))(
+    'rejects invalid selector $index before constructing or dispatching Delivery',
+    async ({ selector }) => {
+      const result = fetchExperience(
+        selector as ExperienceOptions,
+        { accessToken: 'token' },
+        resolveOptions
+      );
+      await expect(result).rejects.toBeInstanceOf(TypeError);
+      await expect(result).rejects.not.toThrow('private-selector-value');
+      for (const field of ['parameters', 'extensions']) {
+        if (selector && typeof selector === 'object' && field in selector) {
+          await expect(result).rejects.toThrow(`${field} is only supported with experienceId.`);
+        }
+      }
+      expect(ContentfulViewDeliveryClient).not.toHaveBeenCalled();
+      for (const method of [
+        mockGet,
+        mockGetWithOverrides,
+        mockResolveByNodeId,
+        mockResolveByNodeIdWithOverrides,
+        mockResolveByPath,
+        mockResolveByPathWithOverrides,
+      ]) {
+        expect(method).not.toHaveBeenCalled();
+      }
+    }
+  );
+
+  it('validates the shared payload boundary before logging or dispatch', async () => {
+    const { createDebugLogger } = await import('@contentful/experiences-sdk-core');
+    const client = new ContentfulViewDeliveryClient({
+      token: 'token',
+      spaceId: 'space-1',
+      environmentId: 'master',
     });
-    expect(mockPreviewDestination.resolveByPath).not.toHaveBeenCalled();
+    await expect(
+      fetchExperiencePayload(
+        { ...experienceOptions, path: '/' } as unknown as ExperienceOptions,
+        client,
+        true
+      )
+    ).rejects.toBeInstanceOf(TypeError);
+    expect(createDebugLogger).not.toHaveBeenCalled();
+    expect(mockGet).not.toHaveBeenCalled();
     expect(mockResolveByPath).not.toHaveBeenCalled();
-    expect(mockResolveByPathWithOverrides).not.toHaveBeenCalled();
   });
 
-  it('uses destination.preview.resolveByNodeIdWithOverrides for a personalized preview fetch by node id', async () => {
-    await fetchExperience(
-      { ...nodeOptions, personalization: { profileId: 'profile-1' } },
-      { accessToken: 'token-123', previewToken: 'preview-1', preview: true },
-      resolveOptions
-    );
-
-    expect(mockPreviewDestination.resolveByNodeIdWithOverrides).toHaveBeenCalledWith(
-      'dest-1',
-      'node-1',
-      { extensions: { personalization: { profileId: 'profile-1' } } }
-    );
-    expect(mockPreviewDestination.resolveByNodeId).not.toHaveBeenCalled();
-    expect(mockResolveByNodeIdWithOverrides).not.toHaveBeenCalled();
+  it('preserves selector values and ignores unrelated properties', async () => {
+    const input = Object.freeze({
+      spaceId: experienceOptions.spaceId,
+      experienceId: undefined,
+      destinationId: ' destination ',
+      nodeId: ' node ',
+      path: undefined,
+      locale: 'en-US',
+      parameters: undefined,
+      extensions: undefined,
+      ignored: { value: true },
+    });
+    const before = { ...input, ignored: { ...input.ignored } };
+    await expect(
+      fetchExperience(input, { accessToken: 'token' }, resolveOptions)
+    ).resolves.toBeDefined();
+    expect(input).toEqual(before);
+    expect(mockResolveByNodeId).toHaveBeenCalledWith(' destination ', ' node ', {
+      locale: 'en-US',
+      parameters: undefined,
+      extensions: undefined,
+    });
   });
+});
+
+describe('fetchExperiencePayload — selector routing', () => {
+  it('returns destination content or redirect without resolution or a second by-ID fetch', async () => {
+    vi.clearAllMocks();
+    const { resolveExperience } = await import('@contentful/experiences-sdk-core');
+    const client = new ContentfulViewDeliveryClient({
+      token: 'token',
+      spaceId: 'space-1',
+      environmentId: 'master',
+    });
+    mockResolveByPath.mockResolvedValueOnce({
+      experiences: [{ path: '/products', experience: mockDestinationExperience }],
+    });
+    const selector = { spaceId: 'space-1', destinationId: 'dest-1', path: '/products' };
+    expect(await fetchExperiencePayload(selector, client)).toBe(mockDestinationExperience);
+    mockResolveByPath.mockResolvedValueOnce({ redirect: { path: '/canonical' } });
+    expect(await fetchExperiencePayload(selector, client)).toEqual({
+      redirect: { path: '/canonical' },
+    });
+    expect(mockResolveByPath).toHaveBeenCalledTimes(2);
+    expect(mockGet).not.toHaveBeenCalled();
+    expect(resolveExperience).not.toHaveBeenCalled();
+  });
+});
+
+it('accepts selector unions while preserving the by-ID return type', () => {
+  const fromSelector = (selector: ExperienceOptions) =>
+    fetchExperience(selector, { accessToken: 'token' }, resolveOptions);
+  const byId = () => fetchExperience(experienceOptions, { accessToken: 'token' }, resolveOptions);
+  expectTypeOf(fromSelector).returns.toEqualTypeOf<
+    Promise<PortableRenderPlan | DestinationRedirectResult>
+  >();
+  expectTypeOf(byId).returns.toEqualTypeOf<Promise<PortableRenderPlan>>();
 });
