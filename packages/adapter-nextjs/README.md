@@ -278,6 +278,32 @@ There are three compositions, selected by the components you render:
    `initialPlan` input can seed the first render; an unseeded client component does
    not fetch content during server rendering.
 
+#### What the components do
+
+| Component                  | Runs             | What it does                                                                                                                                            |
+| -------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Experience`               | Server           | Awaits the memoized load, follows a redirect or not-found through Next.js, and renders `ServerExperienceRenderer` with the plan.                        |
+| `ExperiencesRoot`          | Server + browser | Serializes the result for the browser and mounts the client runtime: handoff, page-event commit, consent, profile, identity cookie and preview refresh. |
+| `ExperiencesAnalyticsRoot` | Server + browser | Same as `ExperiencesRoot`, but omits the plan from the browser props, for opaque server children.                                                       |
+
+`Experience` also works without a root, but the page event is not committed in the default `hybrid`
+mode. In `hybrid`, the server evaluates the page event without committing it and expects the
+browser root to replay and commit it. With no root nothing replays it, the page still renders and
+no error is shown. Render a root, or set `request.mode: 'ssr'` so the server commits the event and
+no root is needed.
+
+#### What each off switch stops
+
+| Switch                                                    | Server page event                                        | Browser commit    | Identity cookie         | Browser runtime             |
+| --------------------------------------------------------- | -------------------------------------------------------- | ----------------- | ----------------------- | --------------------------- |
+| `personalization: { events: [] }` in the selector         | Stopped                                                  | Nothing to commit | Unchanged               | Loaded if a root is mounted |
+| `consent.server: false` (default)                         | Still sent: `page` and `identify` are allowed by default | n/a               | No server identity read | n/a                         |
+| `allowedEventTypes: []` in the server configuration       | Stopped until consent is granted                         | n/a               | n/a                     | n/a                         |
+| `request.mode: 'ssr'`                                     | Committed on the server                                  | Not needed        | Unchanged               | A root is optional          |
+| No `ExperiencesRoot`                                      | Unchanged                                                | Lost in `hybrid`  | No browser cookie       | Not loaded                  |
+| No persistence consent in the browser                     | Unchanged                                                | Unchanged         | Not written             | Unchanged                   |
+| The render-only recipe in the [Quick start](#quick-start) | None                                                     | None              | None                    | None                        |
+
 For the second composition, export both client-bound request components:
 
 ```tsx
