@@ -1,5 +1,7 @@
 # @contentful/experiences-nextjs
 
+Moving from `@contentful/experiences-react`? See the [migration guide](../../docs/migrating-to-runtime-backed-adapters.md).
+
 Next.js adapter for Contentful Experiences. The normal integration automatically
 fetches, resolves and manages one primary Experience using App Router or Pages
 Router request bindings and built-in browser roots. Explicit Node request and
@@ -25,6 +27,110 @@ The package is ESM and preserves per-file client boundaries. The root entry has 
 | `/pages-router`        | `bindPagesRouterExperiences`, Web components, request components and standalone request roots.                                                                                                         |
 | `/cache-middleware`    | Edge-compatible `createPublicPermutationCacheMiddleware`; no Node SDK or event work.                                                                                                                   |
 | `/package.json`        | Package metadata.                                                                                                                                                                                      |
+
+## Quick start
+
+Pick the recipe that matches what you need. Both render the same Experience. Either way the
+renderer wraps its output in one boundary element (see the
+[migration guide](../../docs/migrating-to-runtime-backed-adapters.md#renderers-add-a-boundary-element)).
+
+### Render only, no personalization
+
+One server call, server-only environment variables, no middleware and no browser runtime. The
+request is a cacheable GET.
+
+```tsx
+// app/page.tsx
+import { fetchExperience, ServerExperienceRenderer } from '@contentful/experiences-nextjs/server';
+import { experienceConfig } from '../lib/experience-config';
+
+export default async function Page() {
+  const experience = await fetchExperience(
+    {
+      spaceId: process.env.CONTENTFUL_SPACE_ID!,
+      environmentId: 'master',
+      experienceId: 'home',
+      locale: 'en-US',
+    },
+    { accessToken: process.env.CONTENTFUL_DELIVERY_TOKEN! },
+    { config: experienceConfig }
+  );
+  return <ServerExperienceRenderer experience={experience} config={experienceConfig} />;
+}
+```
+
+### With personalization (managed)
+
+Add a binding, a middleware and a root. The SDK builds the page event, tracks interactions and
+coordinates the server and the browser.
+
+```tsx
+// lib/experience-server.tsx
+import { bindAppRouterServerExperiences } from '@contentful/experiences-nextjs/app-router/server';
+import { createPrivateFetch } from '@contentful/experiences-nextjs/server';
+import { serverRegistry } from './server-registry';
+
+export const binding = bindAppRouterServerExperiences({
+  spaceId: process.env.CONTENTFUL_SPACE_ID!,
+  environmentId: 'master',
+  locale: 'en-US',
+  config: serverRegistry,
+  delivery: {
+    accessToken: process.env.CONTENTFUL_DELIVERY_TOKEN!,
+    fetch: createPrivateFetch(), // keep personalized responses out of shared caches
+  },
+  // Only needed because the page renders <ExperiencesRoot>:
+  browser: { delivery: { accessToken: process.env.NEXT_PUBLIC_CONTENTFUL_DELIVERY_TOKEN! } },
+  request: { experience: { experienceId: 'home' } },
+});
+
+export const { ExperiencesRoot, Experience } = binding.request;
+```
+
+```ts
+// middleware.ts
+import { createExperiencesContextHandler } from '@contentful/experiences-nextjs/request-handler';
+
+export const middleware = createExperiencesContextHandler();
+export const config = {
+  runtime: 'nodejs',
+  matcher: ['/((?!api|_next/static|_next/image|favicon.ico).*)'],
+};
+```
+
+```tsx
+// app/page.tsx
+import { ExperiencesRoot, Experience } from '../lib/experience-server';
+
+export default function Page() {
+  return (
+    <ExperiencesRoot>
+      <Experience />
+    </ExperiencesRoot>
+  );
+}
+```
+
+### What each setup item is
+
+This applies to the managed recipe.
+
+| Item                                                                    | Label           | Why                                                                                             | If it is missing                                           |
+| ----------------------------------------------------------------------- | --------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Server binding (`bindAppRouterServerExperiences`)                       | **Required**    | Source of `ExperiencesRoot` and `Experience`                                                    | Nothing to render                                          |
+| `middleware.ts` with `createExperiencesContextHandler()`                | **Required**    | App Router server components cannot read the full request URL. The binding needs it.            | The request components throw and the page returns HTTP 500 |
+| Public delivery token (`browser.delivery.accessToken`)                  | **Conditional** | Only when you render an `ExperiencesRoot`, which starts the browser runtime                     | The root fails. `<Experience />` alone does not need it.   |
+| `createPrivateFetch()`                                                  | **Conditional** | Recommended whenever personalization is on, so personalized responses never enter shared caches | Personalized responses can be cached and shared            |
+| `preview` configuration                                                 | **Conditional** | Only for Live Preview                                                                           | No Preview Sessions                                        |
+| `consent.server`, `request.pagePayload`, `force-dynamic`, `server-only` | **Optional**    | Consent policy (defaults to off), page-event customization and rendering safeguards             | The page still renders                                     |
+
+### Switching between the two
+
+Going from render only to personalization adds the binding, the middleware and, if you want browser
+tracking, the root and the public token. Going back removes them. Inside the managed recipe,
+personalization events can be turned off per request with `personalization: { events: [] }` in the
+selector, but the middleware and a POST request remain. Use the render-only recipe when you need
+neither.
 
 ## Automatic single-Experience setup
 
@@ -128,7 +234,10 @@ export const { ExperiencesRoot, Experience } = binding.request;
 import { createExperiencesContextHandler } from '@contentful/experiences-nextjs/request-handler';
 
 export const middleware = createExperiencesContextHandler();
-export const config = { runtime: 'nodejs', matcher: ['/'] };
+export const config = {
+  runtime: 'nodejs',
+  matcher: ['/((?!api|_next/static|_next/image|favicon.ico).*)'],
+};
 ```
 
 ```tsx
@@ -168,6 +277,32 @@ There are three compositions, selected by the components you render:
    `experienceId` and fetch options. Web owns loading and navigation. The existing
    `initialPlan` input can seed the first render; an unseeded client component does
    not fetch content during server rendering.
+
+#### What the components do
+
+| Component                  | Runs             | What it does                                                                                                                                            |
+| -------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Experience`               | Server           | Awaits the memoized load, follows a redirect or not-found through Next.js, and renders `ServerExperienceRenderer` with the plan.                        |
+| `ExperiencesRoot`          | Server + browser | Serializes the result for the browser and mounts the client runtime: handoff, page-event commit, consent, profile, identity cookie and preview refresh. |
+| `ExperiencesAnalyticsRoot` | Server + browser | Same as `ExperiencesRoot`, but omits the plan from the browser props, for opaque server children.                                                       |
+
+`Experience` also works without a root, but the page event is not committed in the default `hybrid`
+mode. In `hybrid`, the server evaluates the page event without committing it and expects the
+browser root to replay and commit it. With no root nothing replays it, the page still renders and
+no error is shown. Render a root, or set `request.mode: 'ssr'` so the server commits the event and
+no root is needed.
+
+#### What each off switch stops
+
+| Switch                                                    | Server page event                                        | Browser commit    | Identity cookie         | Browser runtime             |
+| --------------------------------------------------------- | -------------------------------------------------------- | ----------------- | ----------------------- | --------------------------- |
+| `personalization: { events: [] }` in the selector         | Stopped                                                  | Nothing to commit | Unchanged               | Loaded if a root is mounted |
+| `consent.server: false` (default)                         | Still sent: `page` and `identify` are allowed by default | n/a               | No server identity read | n/a                         |
+| `allowedEventTypes: []` in the server configuration       | Stopped until consent is granted                         | n/a               | n/a                     | n/a                         |
+| `request.mode: 'ssr'`                                     | Committed on the server                                  | Not needed        | Unchanged               | A root is optional          |
+| No `ExperiencesRoot`                                      | Unchanged                                                | Lost in `hybrid`  | No browser cookie       | Not loaded                  |
+| No persistence consent in the browser                     | Unchanged                                                | Unchanged         | Not written             | Unchanged                   |
+| The render-only recipe in the [Quick start](#quick-start) | None                                                     | None              | None                    | None                        |
 
 For the second composition, export both client-bound request components:
 
@@ -329,8 +464,9 @@ App server roots and injected presentations share render-local memoization of bo
 the primary evaluation and its sanitized browser result. For optional Experience
 content, use raw loader decisions and a client request root or ordinary/supplied-plan
 composition rather than the route-owning server request conveniences.
-Next owns prefetching and caching. Extend the context middleware matcher to all
-App request-aware routes. Pages maps the native GSSP context instead.
+Next owns prefetching and caching. The default matcher shown above covers every App
+request-aware route, including prefetch requests, which forward context without binding
+or mutating identity cookies. Pages maps the native GSSP context instead.
 
 For opaque server content, use the client `request.ExperiencesAnalyticsRoot`
 (or standalone Pages analytics root) and omit the plan from browser props while
@@ -549,10 +685,14 @@ Import `createExperiencesContextHandler` from `/request-handler`. With no option
 
 The handler follows Optimization's pinned Next request-header override mechanics. It honors effective overrides and removed cookies, strips incoming `x-ctfl-exp-*` headers, and sets `x-ctfl-exp-request-url` from the actual normalized request URL. It preserves existing rewrites, response headers/cookies and terminal redirect/error/body responses. Terminal responses skip resolvers and binding. Handler options separately accept the standalone cookie persistence options. At persistence, middleware forces `cookieOptions.httpOnly: false` for shared browser identity, including withdrawal, even when the input sets it to `true`. Configured context binding applies private response caching, persists only the identity already available and destroys its direct local request in `finally`; middleware does not fetch content, submit page/identify events, prepare replay or make commits a prerequisite. The `/request-handler` entry uses Node; it is not an Edge binder. Only trust forwarded URL context from a boundary that runs this sanitization.
 
-Scope a configured handler to personalized document routes. Applying it to static assets, public pages or unrelated API routes also applies private/no-store caching and cookie persistence there. Exclude those routes with the host's middleware matcher; the handler does not infer document routes. For example:
+Use the default matcher from the [Quick start](#quick-start) with the no-options handler. It only forwards the request URL, so a broad matcher is safe. The matcher must include every route that renders the request components. A route that is not matched makes them throw "Configure the Experiences request handler…" and the page returns HTTP 500.
+
+Use the configured form (`{ sdk, consent, ... }`) only when the SDK should write the identity cookie on the first response. Server Components cannot set cookies, so middleware is the first place a response is writable. Without it, the browser root writes the cookie after hydration when persistence consent allows.
+
+Scope a configured handler to personalized document routes. Applying it to static assets, public pages or unrelated API routes also applies private/no-store caching and cookie persistence there. Exclude those routes with the host's middleware matcher; the handler does not infer document routes. Next.js reads `config.matcher` statically, so write the matcher literally in `middleware.ts` instead of importing it. For example:
 
 ```ts
-// middleware.ts — extend only to document routes that need visitor binding.
+// middleware.ts — configured handler: list only the document routes that need visitor binding.
 export const config = { runtime: 'nodejs', matcher: ['/', '/page-two'] };
 ```
 

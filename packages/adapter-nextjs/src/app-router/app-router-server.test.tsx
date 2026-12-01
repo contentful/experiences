@@ -599,6 +599,15 @@ describe('App Router request family', () => {
     await expect(binding.request.loadExperience()).rejects.toBe(error);
     expect(doubles.destroy).toHaveBeenCalledTimes(1);
   });
+
+  it('says how to add the request handler when the forwarded URL is missing', async () => {
+    doubles.headers.mockResolvedValue(new globalThis.Headers());
+    const binding = bindAppRouterServerExperiences(config);
+    await expect(binding.request.loadExperience()).rejects.toThrow(
+      /createExperiencesContextHandler\(\).*matcher/s
+    );
+    expect(doubles.fetch).not.toHaveBeenCalled();
+  });
 });
 
 it('configures Preview eagerly before native App request work', () => {
