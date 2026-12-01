@@ -1,5 +1,7 @@
 # @contentful/experiences-nextjs
 
+Moving from `@contentful/experiences-react`? See the [migration guide](../../docs/migrating-to-runtime-backed-adapters.md).
+
 Next.js adapter for Contentful Experiences. The normal integration automatically
 fetches, resolves and manages one primary Experience using App Router or Pages
 Router request bindings and built-in browser roots. Explicit Node request and
