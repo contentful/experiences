@@ -234,7 +234,10 @@ export const { ExperiencesRoot, Experience } = binding.request;
 import { createExperiencesContextHandler } from '@contentful/experiences-nextjs/request-handler';
 
 export const middleware = createExperiencesContextHandler();
-export const config = { runtime: 'nodejs', matcher: ['/'] };
+export const config = {
+  runtime: 'nodejs',
+  matcher: ['/((?!api|_next/static|_next/image|favicon.ico).*)'],
+};
 ```
 
 ```tsx
@@ -435,8 +438,9 @@ App server roots and injected presentations share render-local memoization of bo
 the primary evaluation and its sanitized browser result. For optional Experience
 content, use raw loader decisions and a client request root or ordinary/supplied-plan
 composition rather than the route-owning server request conveniences.
-Next owns prefetching and caching. Extend the context middleware matcher to all
-App request-aware routes. Pages maps the native GSSP context instead.
+Next owns prefetching and caching. The default matcher shown above covers every App
+request-aware route, including prefetch requests, which forward context without binding
+or mutating identity cookies. Pages maps the native GSSP context instead.
 
 For opaque server content, use the client `request.ExperiencesAnalyticsRoot`
 (or standalone Pages analytics root) and omit the plan from browser props while
@@ -655,10 +659,14 @@ Import `createExperiencesContextHandler` from `/request-handler`. With no option
 
 The handler follows Optimization's pinned Next request-header override mechanics. It honors effective overrides and removed cookies, strips incoming `x-ctfl-exp-*` headers, and sets `x-ctfl-exp-request-url` from the actual normalized request URL. It preserves existing rewrites, response headers/cookies and terminal redirect/error/body responses. Terminal responses skip resolvers and binding. Handler options separately accept the standalone cookie persistence options. At persistence, middleware forces `cookieOptions.httpOnly: false` for shared browser identity, including withdrawal, even when the input sets it to `true`. Configured context binding applies private response caching, persists only the identity already available and destroys its direct local request in `finally`; middleware does not fetch content, submit page/identify events, prepare replay or make commits a prerequisite. The `/request-handler` entry uses Node; it is not an Edge binder. Only trust forwarded URL context from a boundary that runs this sanitization.
 
-Scope a configured handler to personalized document routes. Applying it to static assets, public pages or unrelated API routes also applies private/no-store caching and cookie persistence there. Exclude those routes with the host's middleware matcher; the handler does not infer document routes. For example:
+Use the default matcher from the [Quick start](#quick-start) with the no-options handler. It only forwards the request URL, so a broad matcher is safe. The matcher must include every route that renders the request components. A route that is not matched makes them throw "Configure the Experiences request handler…" and the page returns HTTP 500.
+
+Use the configured form (`{ sdk, consent, ... }`) only when the SDK should write the identity cookie on the first response. Server Components cannot set cookies, so middleware is the first place a response is writable. Without it, the browser root writes the cookie after hydration when persistence consent allows.
+
+Scope a configured handler to personalized document routes. Applying it to static assets, public pages or unrelated API routes also applies private/no-store caching and cookie persistence there. Exclude those routes with the host's middleware matcher; the handler does not infer document routes. Next.js reads `config.matcher` statically, so write the matcher literally in `middleware.ts` instead of importing it. For example:
 
 ```ts
-// middleware.ts — extend only to document routes that need visitor binding.
+// middleware.ts — configured handler: list only the document routes that need visitor binding.
 export const config = { runtime: 'nodejs', matcher: ['/', '/page-two'] };
 ```
 
