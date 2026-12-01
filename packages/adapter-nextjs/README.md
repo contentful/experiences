@@ -28,6 +28,110 @@ The package is ESM and preserves per-file client boundaries. The root entry has 
 | `/cache-middleware`    | Edge-compatible `createPublicPermutationCacheMiddleware`; no Node SDK or event work.                                                                                                                   |
 | `/package.json`        | Package metadata.                                                                                                                                                                                      |
 
+## Quick start
+
+Pick the recipe that matches what you need. Both render the same Experience. Either way the
+renderer wraps its output in one boundary element (see the
+[migration guide](../../docs/migrating-to-runtime-backed-adapters.md#renderers-add-a-boundary-element)).
+
+### Render only, no personalization
+
+One server call, server-only environment variables, no middleware and no browser runtime. The
+request is a cacheable GET.
+
+```tsx
+// app/page.tsx
+import { fetchExperience, ServerExperienceRenderer } from '@contentful/experiences-nextjs/server';
+import { experienceConfig } from '../lib/experience-config';
+
+export default async function Page() {
+  const experience = await fetchExperience(
+    {
+      spaceId: process.env.CONTENTFUL_SPACE_ID!,
+      environmentId: 'master',
+      experienceId: 'home',
+      locale: 'en-US',
+    },
+    { accessToken: process.env.CONTENTFUL_DELIVERY_TOKEN! },
+    { config: experienceConfig }
+  );
+  return <ServerExperienceRenderer experience={experience} config={experienceConfig} />;
+}
+```
+
+### With personalization (managed)
+
+Add a binding, a middleware and a root. The SDK builds the page event, tracks interactions and
+coordinates the server and the browser.
+
+```tsx
+// lib/experience-server.tsx
+import { bindAppRouterServerExperiences } from '@contentful/experiences-nextjs/app-router/server';
+import { createPrivateFetch } from '@contentful/experiences-nextjs/server';
+import { serverRegistry } from './server-registry';
+
+export const binding = bindAppRouterServerExperiences({
+  spaceId: process.env.CONTENTFUL_SPACE_ID!,
+  environmentId: 'master',
+  locale: 'en-US',
+  config: serverRegistry,
+  delivery: {
+    accessToken: process.env.CONTENTFUL_DELIVERY_TOKEN!,
+    fetch: createPrivateFetch(), // keep personalized responses out of shared caches
+  },
+  // Only needed because the page renders <ExperiencesRoot>:
+  browser: { delivery: { accessToken: process.env.NEXT_PUBLIC_CONTENTFUL_DELIVERY_TOKEN! } },
+  request: { experience: { experienceId: 'home' } },
+});
+
+export const { ExperiencesRoot, Experience } = binding.request;
+```
+
+```ts
+// middleware.ts
+import { createExperiencesContextHandler } from '@contentful/experiences-nextjs/request-handler';
+
+export const middleware = createExperiencesContextHandler();
+export const config = {
+  runtime: 'nodejs',
+  matcher: ['/((?!api|_next/static|_next/image|favicon.ico).*)'],
+};
+```
+
+```tsx
+// app/page.tsx
+import { ExperiencesRoot, Experience } from '../lib/experience-server';
+
+export default function Page() {
+  return (
+    <ExperiencesRoot>
+      <Experience />
+    </ExperiencesRoot>
+  );
+}
+```
+
+### What each setup item is
+
+This applies to the managed recipe.
+
+| Item                                                                    | Label           | Why                                                                                             | If it is missing                                           |
+| ----------------------------------------------------------------------- | --------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Server binding (`bindAppRouterServerExperiences`)                       | **Required**    | Source of `ExperiencesRoot` and `Experience`                                                    | Nothing to render                                          |
+| `middleware.ts` with `createExperiencesContextHandler()`                | **Required**    | App Router server components cannot read the full request URL. The binding needs it.            | The request components throw and the page returns HTTP 500 |
+| Public delivery token (`browser.delivery.accessToken`)                  | **Conditional** | Only when you render an `ExperiencesRoot`, which starts the browser runtime                     | The root fails. `<Experience />` alone does not need it.   |
+| `createPrivateFetch()`                                                  | **Conditional** | Recommended whenever personalization is on, so personalized responses never enter shared caches | Personalized responses can be cached and shared            |
+| `preview` configuration                                                 | **Conditional** | Only for Live Preview                                                                           | No Preview Sessions                                        |
+| `consent.server`, `request.pagePayload`, `force-dynamic`, `server-only` | **Optional**    | Consent policy (defaults to off), page-event customization and rendering safeguards             | The page still renders                                     |
+
+### Switching between the two
+
+Going from render only to personalization adds the binding, the middleware and, if you want browser
+tracking, the root and the public token. Going back removes them. Inside the managed recipe,
+personalization events can be turned off per request with `personalization: { events: [] }` in the
+selector, but the middleware and a POST request remain. Use the render-only recipe when you need
+neither.
+
 ## Automatic single-Experience setup
 
 Bind the server registry and one `request.experience` once. The binder owns the
