@@ -1360,9 +1360,9 @@ When a plan carries a usable source map, the SDK resolves which reportable scope
 
 Only nodes with an `id` get attribution; the SDK never generates ids. A map it cannot use (an unsupported `version`, or a malformed one) yields no attribution and never adds a diagnostic, so Live Preview keeps rendering. Each resolve rebuilds attribution from scratch, so a payload without a map clears it.
 
-Live Preview can send rendered component bounds and the full source map to the
-embedding editor. Enable it with `inspection: true` on React or Svelte's
-`useLivePreview`, or Angular's `injectLivePreview`. Inspection is off by default.
+Enable inspection so editors can highlight components in Live Preview and see where
+they appear on the page. Set `inspection: true` in `useLivePreview` for React and
+Svelte, or `injectLivePreview` for Angular. Inspection is off by default.
 Set `previewSessionOptions.sourceMap: true` to request maps without inspection.
 
 See the [React](./packages/adapter-react/README.md#inspection-geometry),
