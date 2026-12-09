@@ -1,6 +1,9 @@
 import type { ExperienceSourceMap } from '@contentful/experiences-sdk-core';
 import { isRecord } from './experience-payload.js';
 
+// Delay after the last layout change before measuring again
+const GEOMETRY_DEBOUNCE_MS = 100;
+
 export interface CanvasGeometryMessage {
   source: 'customer-app';
   eventType: 'canvasGeometryUpdated';
@@ -125,7 +128,7 @@ export function observePreviewGeometry({
         trailing = false;
         queueFrame();
       }
-    }, 100);
+    }, GEOMETRY_DEBOUNCE_MS);
   };
   const resizeObserver =
     typeof globalThis.ResizeObserver === 'undefined'
