@@ -27,4 +27,4 @@
   );
 </script>
 
-<p data-cf-node-id={contentful?.nodeId} {style}>{text ?? ''}</p>
+<p data-contentful-node-id={contentful?.nodeId} {style}>{text ?? ''}</p>

@@ -24,7 +24,7 @@ import {
   imports: [NgStyle, NodesRenderer],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div [attr.data-cf-node-id]="contentfulComponent()?.nodeId" [ngStyle]="style()">
+    <div [attr.data-contentful-node-id]="contentfulComponent()?.nodeId" [ngStyle]="style()">
       <ng-container *cfNodes="childrenValue()"></ng-container>
     </div>
   `,

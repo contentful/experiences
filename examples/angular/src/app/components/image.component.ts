@@ -7,7 +7,7 @@ import { injectContentfulComponent } from '@contentful/experiences-angular';
   template: `
     @if (srcValue()) {
       <img
-        [attr.data-cf-node-id]="contentfulComponent()?.nodeId"
+        [attr.data-contentful-node-id]="contentfulComponent()?.nodeId"
         [src]="srcValue()"
         [alt]="altValue()"
         style="max-width: 100%; height: auto; display: block;"

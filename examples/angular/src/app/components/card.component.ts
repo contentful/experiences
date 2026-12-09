@@ -38,7 +38,7 @@ const BASE_STYLE: Record<string, string> = {
   imports: [NgStyle, CardCtaComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <article [attr.data-cf-node-id]="contentfulComponent()?.nodeId" [ngStyle]="style()">
+    <article [attr.data-contentful-node-id]="contentfulComponent()?.nodeId" [ngStyle]="style()">
       @if (imageValue()) {
         <img [src]="imageValue()" alt="" style="width: 100%; height: 180px; object-fit: cover;" />
       }

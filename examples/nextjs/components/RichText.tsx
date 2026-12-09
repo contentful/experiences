@@ -63,7 +63,7 @@ export function RichText({ document, align, fontSize }: RichTextProps) {
   };
 
   return (
-    <div data-cf-node-id={component?.nodeId} style={style}>
+    <div data-contentful-node-id={component?.nodeId} style={style}>
       {renderNode(doc, 0)}
     </div>
   );

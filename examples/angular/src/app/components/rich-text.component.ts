@@ -43,7 +43,7 @@ function extractDoc(input: unknown): RichDoc | null {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (doc(); as document) {
-      <div [attr.data-cf-node-id]="contentfulComponent()?.nodeId" [ngStyle]="style()">
+      <div [attr.data-contentful-node-id]="contentfulComponent()?.nodeId" [ngStyle]="style()">
         @for (paragraph of document.content; track $index) {
           <p style="margin: 0 0 0.75em; line-height: 1.5;">
             @for (span of paragraph.content; track $index) {

@@ -6,7 +6,9 @@ import { useLivePreviewInspection, type UseLivePreviewInspectionOptions } from '
 
 function Probe({ options }: { options: UseLivePreviewInspectionOptions }) {
   useLivePreviewInspection(options);
-  return <div data-cf-node-id={Object.keys(options.sourceMap?.nodes ?? {})[0]}>rendered</div>;
+  return (
+    <div data-contentful-node-id={Object.keys(options.sourceMap?.nodes ?? {})[0]}>rendered</div>
+  );
 }
 
 const sourceMap = (id: string): ExperienceSourceMap => ({

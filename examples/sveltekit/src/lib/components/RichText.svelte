@@ -42,7 +42,7 @@
 </script>
 
 {#if doc}
-  <div data-cf-node-id={contentful?.nodeId} {style}>
+  <div data-contentful-node-id={contentful?.nodeId} {style}>
     {#each doc.content as p}
       <p style="margin: 0 0 0.75em; line-height: 1.5;">
         {#each p.content as span}

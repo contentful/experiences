@@ -40,7 +40,7 @@
 </script>
 
 {#if url}
-  <a data-cf-node-id={contentful?.nodeId} href={url} {style} {target} rel="noopener noreferrer">{label}</a>
+  <a data-contentful-node-id={contentful?.nodeId} href={url} {style} {target} rel="noopener noreferrer">{label}</a>
 {:else}
-  <button data-cf-node-id={contentful?.nodeId} type="button" {style}>{label}</button>
+  <button data-contentful-node-id={contentful?.nodeId} type="button" {style}>{label}</button>
 {/if}

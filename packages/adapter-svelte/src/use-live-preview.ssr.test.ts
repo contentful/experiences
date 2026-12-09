@@ -20,7 +20,7 @@ describe('Live Preview inspection during SSR', () => {
     const standalone = render(LivePreviewInspectionProbe, {
       props: { options: { sourceMap, enabled: true } },
     });
-    expect(standalone.body).toContain('data-cf-node-id="n"');
+    expect(standalone.body).toContain('data-contentful-node-id="n"');
 
     const integrated = render(LivePreviewRenderProbe, {
       props: {
@@ -50,7 +50,7 @@ describe('Live Preview inspection during SSR', () => {
         },
       },
     });
-    expect(integrated.body).toContain('data-cf-node-id="n"');
+    expect(integrated.body).toContain('data-contentful-node-id="n"');
     expect(integrated.body).toContain('server');
     expect(fetch).not.toHaveBeenCalled();
     expect(webSocket).not.toHaveBeenCalled();

@@ -10,7 +10,7 @@ let resize: (element: Element) => void;
 
 function mark(id: string, rect = new globalThis.DOMRect(20, 30, 200, 48)) {
   const element = document.createElement('div');
-  element.setAttribute('data-cf-node-id', id);
+  element.setAttribute('data-contentful-node-id', id);
   vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(rect);
   document.body.append(element);
   return element;

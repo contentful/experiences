@@ -40,7 +40,7 @@ export function HeroPlain({
   };
 
   return (
-    <section data-cf-node-id={component?.nodeId} style={style}>
+    <section data-contentful-node-id={component?.nodeId} style={style}>
       <div>
         {title && <h1 style={{ margin: 0, fontSize: '2.5rem' }}>{title}</h1>}
         {ctaLabel && ctaUrl && (

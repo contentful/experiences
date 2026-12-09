@@ -6,7 +6,7 @@ import { injectContentfulComponent } from '@contentful/experiences-angular';
   selector: 'app-text',
   imports: [NgStyle],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<p [attr.data-cf-node-id]="contentfulComponent()?.nodeId" [ngStyle]="style()">
+  template: `<p [attr.data-contentful-node-id]="contentfulComponent()?.nodeId" [ngStyle]="style()">
     {{ textValue() }}
   </p>`,
 })

@@ -11,4 +11,4 @@
   useLivePreviewInspection(() => options);
 </script>
 
-<output data-cf-node-id={nodeId}>{nodeId}</output>
+<output data-contentful-node-id={nodeId}>{nodeId}</output>

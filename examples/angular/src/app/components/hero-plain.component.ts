@@ -12,7 +12,7 @@ import { injectContentfulComponent } from '@contentful/experiences-angular';
   imports: [NgStyle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section [attr.data-cf-node-id]="contentfulComponent()?.nodeId" [ngStyle]="style()">
+    <section [attr.data-contentful-node-id]="contentfulComponent()?.nodeId" [ngStyle]="style()">
       <div>
         @if (titleValue()) {
           <h1 style="margin: 0; font-size: 2.5rem;">{{ titleValue() }}</h1>

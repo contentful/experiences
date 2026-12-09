@@ -295,7 +295,7 @@ Mark one root per rendered component using the runtime ID from
 
 ```tsx
 const component = useContentfulComponent();
-return <div data-cf-node-id={component?.nodeId}>{children}</div>;
+return <div data-contentful-node-id={component?.nodeId}>{children}</div>;
 ```
 
 Duplicate marked roots for the same runtime ID cannot be inspected.

@@ -163,7 +163,7 @@ Supply the map matching the rendered DOM. Call `stopObserving()` before replacin
 the DOM or its map, or when removing the preview. Start observation again after
 rendering the new content.
 
-Mark one existing root per rendered component with `data-cf-node-id`. Use the
+Mark one existing root per rendered component with `data-contentful-node-id`. Use the
 node's runtime ID, matching its key in `sourceMap.nodes`, rather than the
 component definition ID. Duplicate marked roots for the same runtime ID cannot
 be inspected.

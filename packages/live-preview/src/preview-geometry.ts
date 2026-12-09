@@ -48,7 +48,7 @@ export function observePreviewGeometry({
   let animationFrame: number | undefined;
   let debounceTimer: ReturnType<typeof setTimeout> | undefined;
   let trailing = false;
-  const markedElements = () => document.querySelectorAll('[data-cf-node-id]');
+  const markedElements = () => document.querySelectorAll('[data-contentful-node-id]');
 
   const measure = () => {
     animationFrame = undefined;
@@ -59,7 +59,7 @@ export function observePreviewGeometry({
     const seen = new Set<string>();
     if (sourceMap) {
       for (const element of Array.from(markedElements())) {
-        const nodeId = element.getAttribute('data-cf-node-id')!;
+        const nodeId = element.getAttribute('data-contentful-node-id')!;
         if (!Object.hasOwn(sourceMap.nodes, nodeId)) continue;
         if (seen.has(nodeId)) {
           delete nodes[nodeId];
@@ -135,7 +135,9 @@ export function observePreviewGeometry({
     resizeObserver?.disconnect();
     resizeObserver?.observe(document.documentElement);
     resizeObserver?.observe(document.body);
-    for (const element of Array.from(document.querySelectorAll('[data-cf-node-id], img, video')))
+    for (const element of Array.from(
+      document.querySelectorAll('[data-contentful-node-id], img, video')
+    ))
       resizeObserver?.observe(element);
   };
   const mutationObserver = new MutationObserver(() => {

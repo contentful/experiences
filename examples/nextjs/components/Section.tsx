@@ -87,7 +87,7 @@ export function Section(props: SectionProps) {
   }
 
   return (
-    <div data-cf-node-id={component?.nodeId} style={style}>
+    <div data-contentful-node-id={component?.nodeId} style={style}>
       {children}
     </div>
   );

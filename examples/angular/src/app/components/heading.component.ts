@@ -25,32 +25,32 @@ type HeadingTag = (typeof HEADING_TAGS)[number];
   template: `
     @switch (tag()) {
       @case ('h1') {
-        <h1 [attr.data-cf-node-id]="contentfulComponent()?.nodeId" [ngStyle]="style()">
+        <h1 [attr.data-contentful-node-id]="contentfulComponent()?.nodeId" [ngStyle]="style()">
           {{ textValue() }}
         </h1>
       }
       @case ('h3') {
-        <h3 [attr.data-cf-node-id]="contentfulComponent()?.nodeId" [ngStyle]="style()">
+        <h3 [attr.data-contentful-node-id]="contentfulComponent()?.nodeId" [ngStyle]="style()">
           {{ textValue() }}
         </h3>
       }
       @case ('h4') {
-        <h4 [attr.data-cf-node-id]="contentfulComponent()?.nodeId" [ngStyle]="style()">
+        <h4 [attr.data-contentful-node-id]="contentfulComponent()?.nodeId" [ngStyle]="style()">
           {{ textValue() }}
         </h4>
       }
       @case ('h5') {
-        <h5 [attr.data-cf-node-id]="contentfulComponent()?.nodeId" [ngStyle]="style()">
+        <h5 [attr.data-contentful-node-id]="contentfulComponent()?.nodeId" [ngStyle]="style()">
           {{ textValue() }}
         </h5>
       }
       @case ('h6') {
-        <h6 [attr.data-cf-node-id]="contentfulComponent()?.nodeId" [ngStyle]="style()">
+        <h6 [attr.data-contentful-node-id]="contentfulComponent()?.nodeId" [ngStyle]="style()">
           {{ textValue() }}
         </h6>
       }
       @default {
-        <h2 [attr.data-cf-node-id]="contentfulComponent()?.nodeId" [ngStyle]="style()">
+        <h2 [attr.data-contentful-node-id]="contentfulComponent()?.nodeId" [ngStyle]="style()">
           {{ textValue() }}
         </h2>
       }

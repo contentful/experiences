@@ -129,7 +129,7 @@ The Contentful app supplies `preview_session_id`. When it and `CPA_TOKEN` are bo
 
 The route enables inspection with `inspection: data.livePreview` in `useLivePreview`.
 Each registered component marks one root element with
-`data-cf-node-id={contentful?.nodeId}`, where
+`data-contentful-node-id={contentful?.nodeId}`, where
 `const contentful = getContentfulComponent()` reads its runtime node ID.
 
 ### Tokens summary

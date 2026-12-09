@@ -178,7 +178,7 @@ import { injectContentfulComponent } from '@contentful/experiences-angular';
 
 @Component({
   selector: 'app-heading',
-  template: `<h2 [attr.data-cf-node-id]="component()?.nodeId">
+  template: `<h2 [attr.data-contentful-node-id]="component()?.nodeId">
     {{ component()?.content?.['title'] }}
   </h2>`,
 })

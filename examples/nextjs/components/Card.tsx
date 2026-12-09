@@ -44,7 +44,7 @@ export function Card({
   };
 
   return (
-    <article data-cf-node-id={component?.nodeId} style={style}>
+    <article data-contentful-node-id={component?.nodeId} style={style}>
       {image && (
         <img src={image} alt="" style={{ width: '100%', height: '180px', objectFit: 'cover' }} />
       )}

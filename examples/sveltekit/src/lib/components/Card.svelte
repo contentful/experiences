@@ -43,7 +43,7 @@
   );
 </script>
 
-<article data-cf-node-id={contentful?.nodeId} {style}>
+<article data-contentful-node-id={contentful?.nodeId} {style}>
   {#if image}
     <img src={image} alt="" style="width: 100%; height: 180px; object-fit: cover;" />
   {/if}

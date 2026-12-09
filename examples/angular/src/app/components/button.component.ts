@@ -20,7 +20,7 @@ const BASE_STYLE: Record<string, string> = {
   template: `
     @if (urlValue()) {
       <a
-        [attr.data-cf-node-id]="contentfulComponent()?.nodeId"
+        [attr.data-contentful-node-id]="contentfulComponent()?.nodeId"
         [href]="urlValue()"
         [ngStyle]="style()"
         [attr.target]="targetValue() ?? '_self'"
@@ -30,7 +30,7 @@ const BASE_STYLE: Record<string, string> = {
     } @else {
       <button
         type="button"
-        [attr.data-cf-node-id]="contentfulComponent()?.nodeId"
+        [attr.data-contentful-node-id]="contentfulComponent()?.nodeId"
         [ngStyle]="style()"
       >
         {{ labelValue() }}

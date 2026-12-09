@@ -5,4 +5,4 @@
   const contentful = getContentfulComponent();
 </script>
 
-<output data-cf-node-id={contentful?.nodeId}>{title}</output>
+<output data-contentful-node-id={contentful?.nodeId}>{title}</output>

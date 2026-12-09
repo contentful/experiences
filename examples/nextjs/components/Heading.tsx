@@ -39,7 +39,7 @@ export function Heading({ text, children, as = 'h2', align, fontSize, fontWeight
   };
 
   return (
-    <Tag data-cf-node-id={component?.nodeId} style={style}>
+    <Tag data-contentful-node-id={component?.nodeId} style={style}>
       {text}
       {children}
     </Tag>

@@ -15,7 +15,7 @@ import { minimalSourceMap } from './test-fixtures/source-map.js';
 
 @Component({
   selector: 'cf-inspection-probe',
-  template: `<div data-cf-node-id="n">{{ title() }}</div>`,
+  template: `<div data-contentful-node-id="n">{{ title() }}</div>`,
 })
 class InspectionProbe {
   readonly title = signal('committed');
@@ -149,7 +149,7 @@ describe('injectLivePreviewInspection', () => {
 
 @Component({
   selector: 'cf-inspected-hero',
-  template: `<div [attr.data-cf-node-id]="component()?.nodeId">
+  template: `<div [attr.data-contentful-node-id]="component()?.nodeId">
     {{ component()?.content?.['title'] ?? '' }}
   </div>`,
 })

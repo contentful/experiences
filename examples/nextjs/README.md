@@ -158,7 +158,7 @@ The route wires this through `fetchExperience`'s client options — both tokens 
 Set `CPA_TOKEN`, then open `/experiences/landing?preview_session_id=<session-id>`. The route reads the session ID from the URL and passes it, together with `spaceId`, `environmentId`, and `CPA_TOKEN` as `previewToken`, to `useLivePreview`. The server-fetched plan is rendered first; later complete Experience updates replace it in the client renderer.
 
 This example enables inspection with `inspection: true`. Registered components
-mark one root with `data-cf-node-id`, using the runtime node ID from
+mark one root with `data-contentful-node-id`, using the runtime node ID from
 `useContentfulComponent`, so the embedding editor can identify them.
 
 The Contentful app supplies `preview_session_id`. When it and `CPA_TOKEN` are both available, the route uses `fetchPreviewSession` for the initial plan and starts the browser subscription. `?preview=true` remains an explicit way to use the Preview API without a live session.

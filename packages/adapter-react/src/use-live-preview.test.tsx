@@ -102,7 +102,7 @@ function RawLivePreviewProbe({
 function LivePreviewProbe({ options }: { options: UseLivePreviewOptions }): ReactElement {
   const { data } = useLivePreview(options);
   return (
-    <output data-cf-node-id={data?.nodes[0]?.nodeId}>
+    <output data-contentful-node-id={data?.nodes[0]?.nodeId}>
       {(data?.nodes[0]?.props.content.title as string) ?? ''}
     </output>
   );

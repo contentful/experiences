@@ -41,7 +41,7 @@ export function Button({
   if (url) {
     return (
       <a
-        data-cf-node-id={component?.nodeId}
+        data-contentful-node-id={component?.nodeId}
         href={url}
         target={target}
         style={style}
@@ -52,7 +52,7 @@ export function Button({
     );
   }
   return (
-    <button data-cf-node-id={component?.nodeId} type="button" style={style}>
+    <button data-contentful-node-id={component?.nodeId} type="button" style={style}>
       {content}
     </button>
   );

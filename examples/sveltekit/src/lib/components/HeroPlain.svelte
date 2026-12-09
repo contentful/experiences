@@ -38,7 +38,7 @@
   );
 </script>
 
-<section data-cf-node-id={contentful?.nodeId} {style}>
+<section data-contentful-node-id={contentful?.nodeId} {style}>
   <div>
     {#if title}
       <h1 style="margin: 0; font-size: 2.5rem;">{title}</h1>

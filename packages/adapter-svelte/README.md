@@ -157,7 +157,7 @@ inspected.
   const contentful = getContentfulComponent();
 </script>
 
-<section data-cf-node-id={contentful?.nodeId}>...</section>
+<section data-contentful-node-id={contentful?.nodeId}>...</section>
 ```
 
 For an app that already loads and renders its data, use the standalone helper:

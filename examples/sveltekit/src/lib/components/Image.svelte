@@ -15,7 +15,7 @@
 
 {#if src}
   <img
-    data-cf-node-id={contentful?.nodeId}
+    data-contentful-node-id={contentful?.nodeId}
     {src}
     {alt}
     style="max-width: 100%; height: auto; display: block;"

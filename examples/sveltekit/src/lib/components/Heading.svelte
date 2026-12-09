@@ -38,4 +38,4 @@
   );
 </script>
 
-<svelte:element this={tag} data-cf-node-id={contentful?.nodeId} {style}>{text ?? ''}</svelte:element>
+<svelte:element this={tag} data-contentful-node-id={contentful?.nodeId} {style}>{text ?? ''}</svelte:element>

@@ -56,7 +56,7 @@
   });
 </script>
 
-<div data-cf-node-id={contentful?.nodeId} {style}>
+<div data-contentful-node-id={contentful?.nodeId} {style}>
   {#each children ?? [] as child}
     {@render child()}
   {/each}

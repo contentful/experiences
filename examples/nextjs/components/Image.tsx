@@ -23,5 +23,7 @@ export function Image({ src, alt, radius }: ImageProps) {
     borderRadius: radius,
   };
 
-  return <img data-cf-node-id={component?.nodeId} src={src} alt={alt ?? ''} style={style} />;
+  return (
+    <img data-contentful-node-id={component?.nodeId} src={src} alt={alt ?? ''} style={style} />
+  );
 }

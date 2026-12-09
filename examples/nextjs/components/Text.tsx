@@ -25,7 +25,7 @@ export function Text({ text, children, align, fontSize = '16px' }: TextProps) {
   };
 
   return (
-    <p data-cf-node-id={component?.nodeId} style={style}>
+    <p data-contentful-node-id={component?.nodeId} style={style}>
       {text}
       {children}
     </p>
