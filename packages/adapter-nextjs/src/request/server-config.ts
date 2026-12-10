@@ -38,12 +38,17 @@ export type ServerRequestResult<E extends FetchExperienceOptions = FetchExperien
 export interface ServerRequestPolicy<E extends FetchExperienceOptions = FetchExperienceOptions> {
   /** SSR commits on the server; hybrid previews there and commits browser replay. */
   readonly mode?: ServerValue<'ssr' | 'hybrid'>;
+  /** What to load: exactly one of `experienceId`, `destinationId` + `path`, or `destinationId` + `nodeId`. Required. */
   readonly experience: ServerValue<E>;
+  /** Resolver options such as `debug` and `metadata`. The component registry comes from `config`. */
   readonly resolveOptions?: ServerValue<Omit<FetchResolveOptions, 'config'>>;
+  /** Plan metadata keys that may reach the browser. Other metadata stays on the server. */
   readonly metadataKeys?: readonly string[];
+  /** Events sent with the first fetch, before the automatic page event. Conflicts with `personalization.events`. */
   readonly initialEvents?: ServerValue<
     NonNullable<FetchExperienceOptions['personalization']>['events']
   >;
+  /** Customizes the page event the SDK builds from the request. Conflicts with `personalization.events`. */
   readonly pagePayload?: ServerValue<NonNullable<RequestResult['initialPagePayload']>>;
   /** Application-owned composition on the same facade, before projection and cleanup. */
   readonly composeRequest?: (
@@ -56,17 +61,24 @@ export interface ServerRequestPolicy<E extends FetchExperienceOptions = FetchExp
 export interface ServerConfig<
   E extends FetchExperienceOptions = FetchExperienceOptions,
 > extends Omit<NodeConfig, 'preview'> {
+  /** Component registry used to render plans on the server. Required. */
   readonly config: Config;
+  /** Public settings for the browser runtime. Needed only when the page renders an `ExperiencesRoot`. */
   readonly browser?: BrowserConfig;
   readonly consent?: {
+    /** Consent for server-side events, as a value or a function of the request. Defaults to off: only `page` and `identify` are sent. */
     readonly server?: ServerValue<ConsentInput>;
+    /** Default consent applied by the browser root. */
     readonly clientDefaults?: Pick<
       NonNullable<ExperiencesRootProps['defaults']>,
       'consent' | 'persistenceConsent'
     >;
   };
+  /** Options for the visitor identity cookie. Optional. */
   readonly cookie?: CookieConfig;
+  /** Live Preview configuration. Needed only to use Preview Sessions. */
   readonly preview?: PreviewConfig;
+  /** What to load and how to send events for the primary Experience of each request. */
   readonly request?: ServerRequestPolicy<E>;
 }
 
