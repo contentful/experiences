@@ -152,7 +152,10 @@ function createAppRouterServerExperiences<
       const forwarded = requestHeaders.get(NEXTJS_EXPERIENCES_REQUEST_URL_HEADER);
       if (!forwarded)
         throw new Error(
-          'Configure the Experiences request handler before using request components.'
+          'Configure the Experiences request handler before using request components. Add a ' +
+            'middleware.ts that exports createExperiencesContextHandler() from ' +
+            '"@contentful/experiences-nextjs/request-handler", and make sure its matcher ' +
+            'includes this route.'
         );
       const requestUrl = normalizedRequestUrl(forwarded).toString();
       const context: AppRouterRequestContext = {
