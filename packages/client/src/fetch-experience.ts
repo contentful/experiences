@@ -4,8 +4,7 @@ import type { ExperienceEvent as PersonalizationEvent } from '@contentful/optimi
 import { serializePersonalization } from './personalization.js';
 import { createDebugLogger, resolveExperience } from '@contentful/experiences-sdk-core';
 import type { PortableRenderPlan, ResolverConfig } from '@contentful/experiences-sdk-core';
-import { assertDestinationPreviewSupported } from './destination-guards.js';
-import { resolveDeliveryClient, type ClientOptions } from './client-resolution.js';
+import { destinationApi, resolveDeliveryClient, type ClientOptions } from './client-resolution.js';
 import { ExperienceFetchError } from './errors.js';
 import { parameterQuery, type ExperienceParameters } from './experience-parameters.js';
 import {
@@ -141,19 +140,6 @@ export async function fetchExperience(
   const { config, metadata, debug } = resolveOptions;
   const log = createDebugLogger(debug, 'client');
 
-  if (!('client' in clientOptions) && 'destinationId' in experienceOptions) {
-    const { spaceId, destinationId } = experienceOptions;
-    const locator =
-      'nodeId' in experienceOptions
-        ? { nodeId: experienceOptions.nodeId }
-        : { path: experienceOptions.path };
-    assertDestinationPreviewSupported(clientOptions.preview, {
-      spaceId,
-      destinationId,
-      ...locator,
-    });
-  }
-
   const client = resolveDeliveryClient(
     clientOptions,
     {
@@ -167,14 +153,15 @@ export async function fetchExperience(
 
   if ('nodeId' in experienceOptions) {
     const { spaceId, destinationId, nodeId, personalization } = experienceOptions;
+    const destination = destinationApi(client, clientOptions.preview);
     // Serialize before the request so invalid input is a TypeError, as on the by-id path.
     const extensions = destinationExtensions(personalization);
     return fetchByDestination(
       { spaceId, destinationId, locator: nodeId },
       () =>
         extensions === undefined
-          ? client.destination.resolveByNodeId(destinationId, nodeId)
-          : client.destination.resolveByNodeIdWithOverrides(destinationId, nodeId, {
+          ? destination.resolveByNodeId(destinationId, nodeId)
+          : destination.resolveByNodeIdWithOverrides(destinationId, nodeId, {
               extensions,
             }),
       log,
@@ -184,13 +171,14 @@ export async function fetchExperience(
 
   if ('path' in experienceOptions) {
     const { spaceId, destinationId, path, personalization } = experienceOptions;
+    const destination = destinationApi(client, clientOptions.preview);
     const extensions = destinationExtensions(personalization);
     return fetchByDestination(
       { spaceId, destinationId, locator: path },
       () =>
         extensions === undefined
-          ? client.destination.resolveByPath(destinationId, { path })
-          : client.destination.resolveByPathWithOverrides(destinationId, {
+          ? destination.resolveByPath(destinationId, { path })
+          : destination.resolveByPathWithOverrides(destinationId, {
               path,
               extensions,
             }),

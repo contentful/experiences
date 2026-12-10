@@ -13,8 +13,9 @@ export type ClientOptions =
       /**
        * Flip between delivery (default) and preview at request time. When
        * `true`, uses `previewToken` and the preview host; when `false` or
-       * unset, uses `accessToken` and the delivery host. Ignored when a
-       * pre-made `client` is passed instead of inline creds.
+       * unset, uses `accessToken` and the delivery host. Destination calls
+       * also switch to `client.destination.preview.*`. Inline credentials
+       * carry no environment for destinations, so they read `master`.
        */
       preview?: boolean;
       /**
@@ -25,13 +26,24 @@ export type ClientOptions =
        */
       host?: string;
     }
-  | { client: ContentfulViewDeliveryClient };
+  | {
+      client: ContentfulViewDeliveryClient;
+      /**
+       * Selects `client.destination.preview.*` for destination fetches and the
+       * destination sitemap, which read drafts from the environment the client
+       * was constructed with. Build `client` against the preview host with a
+       * preview token. By-id fetches ignore this flag: a caller-supplied client
+       * owns its own host and token.
+       */
+      preview?: boolean;
+    };
 
 /**
- * Identity the generated delivery client now binds at construction time
- * (`@contentful/experience-delivery` 1.0.0-dev.13 — spaceId/environmentId
- * moved from per-call arguments to client options). Destination calls have
- * no environment, so `environmentId` is omitted for them.
+ * Identity the generated delivery client binds at construction time
+ * (`@contentful/experience-delivery` 1.0.0-dev.13+ — spaceId/environmentId
+ * moved from per-call arguments to client options). Destination options carry
+ * no environment, so `environmentId` is omitted for them and defaults to
+ * `master`.
  */
 export type DeliveryClientIdentity = {
   spaceId: string;
@@ -67,4 +79,32 @@ export function resolveDeliveryClient(
   });
   log.log('created delivery client', { preview: Boolean(preview), host: resolvedHost });
   return client;
+}
+
+/**
+ * The destination operations shared by the unscoped and the preview
+ * sub-clients of the generated delivery client.
+ */
+export type DestinationApi = Pick<
+  ContentfulViewDeliveryClient['destination'],
+  | 'sitemap'
+  | 'resolveByNodeId'
+  | 'resolveByNodeIdWithOverrides'
+  | 'resolveByPath'
+  | 'resolveByPathWithOverrides'
+>;
+
+/**
+ * The single place that picks between `client.destination.*` and
+ * `client.destination.preview.*`, so call sites never branch on `preview`.
+ *
+ * Unscoped `destination.*` has no environment segment, so it always reads
+ * `master` and ignores the client's `environmentId`. Only `destination.preview.*`
+ * reads the environment the client was constructed with.
+ */
+export function destinationApi(
+  client: ContentfulViewDeliveryClient,
+  preview: boolean | undefined
+): DestinationApi {
+  return preview ? client.destination.preview : client.destination;
 }

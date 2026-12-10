@@ -28,7 +28,9 @@ if ('redirect' in result) return redirect(result.redirect.path);
 // result is a PortableRenderPlan
 ```
 
-`preview: true` with a destination throws `DestinationPreviewNotSupportedError` (a bridge; use the by-id form for preview). It does not fire on the `{ client }` branch.
+`preview: true` also works for destinations, in `fetchExperience` and `fetchDestinationSitemap`: they call `client.destination.preview.*` (drafts, preview host, `previewToken`). The environment is set once on the client, so there is one client per environment. Inline credentials request the `master` environment (whether the API serves drafts for it is not yet verified live). To preview another environment, build a client for it and pass `{ client, preview: true }`; on that branch `preview` only selects the preview endpoints, and the client owns its own host and token.
+
+Without `preview`, destinations call the unscoped `client.destination.*`, which has no environment in its route (`spaces/{s}/destinations/...`), so it ignores the client's environment and reads `master`.
 
 By-ID options accept a first-class `personalization` object containing a profile id and events. Additional Experience Delivery options remain under `extensions`; use `extensions: { sourceMap: {} }` to request a content source map. Client merges both into the XDA request body and uses the POST operation whenever either capability is present.
 

@@ -534,7 +534,8 @@ export class ContentfulExperiences extends RuntimeContentfulExperiences<
     resolveOptions: FetchResolveOptions
   ): Promise<PortableRenderPlan> {
     return this.#fetchPersonalized(options, {
-      // A preview fetch neither sends nor stores a profile.
+      // A per-call preview fetch still sends the stored profile id but never stores the
+      // one XDA returns. (An instance with `isPreview` set neither sends nor stores.)
       preview: options.preview === true,
       // Runs once identity has settled, because the source map depends on live tracking.
       prepare: (current) =>
@@ -556,6 +557,9 @@ export class ContentfulExperiences extends RuntimeContentfulExperiences<
     resolveOptions: FetchResolveOptions
   ): Promise<PortableRenderPlan | DestinationRedirectResult> {
     return this.#fetchPersonalized(options, {
+      // A per-call preview fetch still sends the stored profile id but never stores the
+      // one XDA returns. (An instance with `isPreview` set neither sends nor stores.)
+      preview: options.preview === true,
       send: (final) => super.fetchByDestinationNode(final, resolveOptions),
     });
   }
@@ -565,6 +569,9 @@ export class ContentfulExperiences extends RuntimeContentfulExperiences<
     resolveOptions: FetchResolveOptions
   ): Promise<PortableRenderPlan | DestinationRedirectResult> {
     return this.#fetchPersonalized(options, {
+      // A per-call preview fetch still sends the stored profile id but never stores the
+      // one XDA returns. (An instance with `isPreview` set neither sends nor stores.)
+      preview: options.preview === true,
       send: (final) => super.fetchByDestinationPath(final, resolveOptions),
     });
   }

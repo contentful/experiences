@@ -3,10 +3,10 @@ import {
   ContentfulViewDeliveryClient,
   ContentfulViewDelivery,
 } from '@contentful/experience-delivery';
-import { DestinationPreviewNotSupportedError, ExperienceFetchError } from './errors.js';
+import { ExperienceFetchError } from './errors.js';
 import { fetchDestinationSitemap } from './fetch-destination-sitemap.js';
 
-const { mockSitemap, mockSitemapPage } = vi.hoisted(() => {
+const { mockSitemap, mockPreviewSitemap, mockSitemapPage } = vi.hoisted(() => {
   const mockSitemapPage = {
     paths: {
       sys: { type: 'Array' as const },
@@ -30,8 +30,11 @@ const { mockSitemap, mockSitemapPage } = vi.hoisted(() => {
   };
 
   const mockSitemap = vi.fn().mockResolvedValue(mockSitemapPage);
+  // `client.destination.preview.sitemap`, kept apart from the unscoped mock so
+  // each test can assert which of the two sub-clients a call reached.
+  const mockPreviewSitemap = vi.fn().mockResolvedValue(mockSitemapPage);
 
-  return { mockSitemap, mockSitemapPage };
+  return { mockSitemap, mockPreviewSitemap, mockSitemapPage };
 });
 
 vi.mock('@contentful/experiences-sdk-core', () => ({
@@ -49,6 +52,7 @@ vi.mock('@contentful/experience-delivery', () => {
     ContentfulViewDeliveryClient: vi.fn().mockImplementation(() => ({
       destination: {
         sitemap: mockSitemap,
+        preview: { sitemap: mockPreviewSitemap },
       },
     })),
     ContentfulViewDelivery: { NotFoundError },
@@ -124,36 +128,62 @@ describe('fetchDestinationSitemap', () => {
     });
   });
 
-  it('throws DestinationPreviewNotSupportedError when preview is true, before any network call', async () => {
-    const rejection: unknown = await fetchDestinationSitemap(destinationOptions, {
+  it('uses destination.preview.sitemap, the preview token and the preview host when preview is true', async () => {
+    await fetchDestinationSitemap(destinationOptions, {
       accessToken: 'delivery-token',
       previewToken: 'preview-token',
       preview: true,
-    }).catch((e) => e);
-
-    expect(rejection).toBeInstanceOf(DestinationPreviewNotSupportedError);
-    const error = rejection as DestinationPreviewNotSupportedError;
-    expect(error.spaceId).toBe('space-1');
-    expect(error.destinationId).toBe('dest-1');
-    expect(mockSitemap).not.toHaveBeenCalled();
-    expect(ContentfulViewDeliveryClient).not.toHaveBeenCalled();
-  });
-
-  it('does not guard preview when a pre-made client is provided', async () => {
-    const client = new ContentfulViewDeliveryClient({
-      token: 'preview-token',
-      spaceId: 'space-1',
-      environmentId: 'master',
     });
-    vi.mocked(ContentfulViewDeliveryClient).mockClear();
 
-    await fetchDestinationSitemap(destinationOptions, { client, preview: true });
-
-    expect(mockSitemap).toHaveBeenCalledWith('dest-1', {
+    expect(ContentfulViewDeliveryClient).toHaveBeenCalledWith(
+      expect.objectContaining({
+        token: 'preview-token',
+        baseUrl: 'https://preview.xdn.contentful.com',
+        spaceId: 'space-1',
+      })
+    );
+    expect(mockPreviewSitemap).toHaveBeenCalledWith('dest-1', {
       limit: undefined,
       pageNext: undefined,
       pagePrev: undefined,
     });
+    expect(mockSitemap).not.toHaveBeenCalled();
+  });
+
+  it('uses destination.preview.sitemap for a caller-supplied client when preview is true', async () => {
+    const client = new ContentfulViewDeliveryClient({
+      token: 'preview-token',
+      spaceId: 'space-1',
+      environmentId: 'staging',
+    });
+    vi.mocked(ContentfulViewDeliveryClient).mockClear();
+
+    await fetchDestinationSitemap(
+      destinationOptions,
+      { client, preview: true },
+      { limit: 10, pageNext: 'cursor' }
+    );
+
+    expect(mockPreviewSitemap).toHaveBeenCalledWith('dest-1', {
+      limit: 10,
+      pageNext: 'cursor',
+      pagePrev: undefined,
+    });
+    expect(mockSitemap).not.toHaveBeenCalled();
+    expect(ContentfulViewDeliveryClient).not.toHaveBeenCalled();
+  });
+
+  it('keeps the unscoped destination.sitemap for a caller-supplied client without preview', async () => {
+    const client = new ContentfulViewDeliveryClient({
+      token: 'token-123',
+      spaceId: 'space-1',
+      environmentId: 'master',
+    });
+
+    await fetchDestinationSitemap(destinationOptions, { client });
+
+    expect(mockSitemap).toHaveBeenCalledTimes(1);
+    expect(mockPreviewSitemap).not.toHaveBeenCalled();
   });
 
   it('propagates NotFoundError from the delivery client to the caller undisturbed', async () => {

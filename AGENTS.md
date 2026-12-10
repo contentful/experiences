@@ -410,7 +410,7 @@ An unregistered id degrades rather than blanking the page: a **component** node 
 1. `experienceOptions` — **which** experience. A union discriminated by key presence (`nodeId`, then `path`, otherwise the by-id shape), with one overload per member:
    - **By destination path** (recommended for apps) — `{ spaceId, destinationId, path, personalization? }`, where `path` is absolute and starts with `/`.
    - **By destination node id** — `{ spaceId, destinationId, nodeId, personalization? }`.
-   - **By Experience id** — `{ spaceId, environmentId, experienceId, locale?, parameters?, personalization?, extensions? }`. Returns `PortableRenderPlan`. The secondary route: use it when you already hold an id, and for preview and live preview, which Destinations do not support.
+   - **By Experience id** — `{ spaceId, environmentId, experienceId, locale?, parameters?, personalization?, extensions? }`. Returns `PortableRenderPlan`. The secondary route: use it when you already hold an id, and for live preview (Preview Sessions), which Destinations do not cover.
 
    The destination shapes are space-scoped only: no `environmentId`, `locale`, `parameters`, or `extensions` (`personalization` is supported). They return `PortableRenderPlan | DestinationRedirectResult`, because a Destination redirect node resolves to `{ redirect: { path } }` — returned as a value, not thrown. Callers navigate to the new path or re-call `fetchExperience` with it.
 
@@ -428,9 +428,14 @@ A Destination (an instance of a Channel) maps paths to Experiences through its n
 
 The sitemap exists for bulk enumeration — static generation / prerendering (feed each `path` to `fetchExperience`), `sitemap.xml` generation, and any other need to walk a Destination's routes. Prefer resolving by `path` over passing a sitemap item's `experienceId` to the by-id shape: by-id skips the Destination tree lookup, and with it the redirect and consistency behavior of the Destinations API.
 
-**Preview is not supported for Destinations yet.** With inline credentials, `preview: true` plus a destination (in either function) throws `DestinationPreviewNotSupportedError`, re-exported by every adapter. The guard (`destination-guards.ts`) is a bridge, not a permanent design; it does not fire on the `{ client }` branch. The Node and Web runtimes expose per-request destination fetches (`fetchByDestinationNode` / `fetchByDestinationPath`), but `fetchDestinationSitemap` is a free function only — there is no sitemap method on either runtime.
+**Destination preview follows the CDA model: the environment is set once on the client, one client per environment.** With `preview: true`, `fetchExperience` and `fetchDestinationSitemap` call `client.destination.preview.*` (drafts, preview host, preview token); otherwise `client.destination.*`. `destinationApi()` in `client-resolution.ts` is the only place that picks between them, so call sites never branch. There is no per-call `environmentId` for destinations.
 
-**Examples are destinations-first.** The framework examples (`examples/nextjs`, `sveltekit`, `angular`, `astro`, `vite-react`, and `vite-svelte`) resolve the URL path against a Destination (`DESTINATION_ID`, printed by the bootstrap for you to paste into the example's env file) and fetch by Experience id only at `/experiences/[id]`. Preview lives on that route in the server-rendered examples; the client-only Vite examples have no preview. Destination delivery is master-only and space-scoped, so `ENVIRONMENT_ID` affects only the by-id route. The Next.js, SvelteKit, and Angular examples also show a demo hub at `/` (the route list and the `?personalization` and `?debug` options) above the home node.
+- `client.destination.*` (unscoped) has no environment segment, so it always reads `master` and ignores the client's environment. Only `.preview` is environment-scoped (`spaces/{s}/environments/{e}/destinations/...`) and honours the client's `environmentId`.
+- Inline credentials carry no environment for destinations, so a preview fetch reads `master`. To preview another environment, build a client with that `environmentId` and pass `{ client, preview: true }`. On the `{ client }` branch `preview` only selects `destination.preview.*`; the client still owns its host and token, so build it against the preview host with a preview token.
+- The Node and Web runtimes expose per-request destination fetches (`fetchByDestinationNode` / `fetchByDestinationPath`). They take `preview?: boolean` and use the preview client built from `config.preview` (which carries the runtime's environment); they throw when no `preview` config exists, as `fetchExperience` does. Web treats a preview destination fetch like a preview by-id fetch: it never stores the returned profile id. `fetchDestinationSitemap` is a free function only; neither runtime has a sitemap method.
+- Unverified against a live API: whether the scoped route accepts `master`, and whether the unscoped routes serve master drafts on the preview host. Confirm with `tests/integration/destinations.integration.ts` in `contentful-experience-delivery.js` (needs credentials; it has no preview coverage yet).
+
+**Examples are destinations-first.** The framework examples (`examples/nextjs`, `sveltekit`, `angular`, `astro`, `vite-react`, and `vite-svelte`) resolve the URL path against a Destination (`DESTINATION_ID`, printed by the bootstrap for you to paste into the example's env file) and fetch by Experience id only at `/experiences/[id]`. Preview lives on that route in the server-rendered examples; the client-only Vite examples have no preview. The examples fetch Destinations without preview, which reads `master` and is space-scoped, so `ENVIRONMENT_ID` affects only the by-id route. The Next.js, SvelteKit, and Angular examples also show a demo hub at `/` (the route list and the `?personalization` and `?debug` options) above the home node.
 
 ### Why does `fetchExperience` have both `preview: boolean` and `host: string`?
 
@@ -444,7 +449,8 @@ client's `environment` endpoint option and the `preview`-derived default
 (`host: 'https://staging.xdn...' , preview: true` targets a non-prod preview
 endpoint). When `host` is absent, an explicit generated-client `environment`
 wins over the delivery/preview default. The `{ client }` branch ignores
-`preview` entirely; a caller-supplied client owns its own base URL.
+`preview` for by-id fetches (a caller-supplied client owns its own base URL); for
+Destination fetches and the sitemap it only selects `client.destination.preview.*`.
 
 ### Why does every delivery request carry `x-contentful-enable-alpha-feature: new-exo-entity-types`?
 
@@ -467,7 +473,9 @@ clients still get built with the right values. A caller-supplied `{ client }` or
 `environmentId` at construction — it can only serve that one space/environment
 afterward. Destination calls have no environment, so that path threads
 `environmentId: undefined` through (the generated client still requires the
-field; `packages/client` passes an empty string).
+field; `packages/client` falls back to `'master'`). dev.14 added
+`client.destination.preview.*`, which reads the environment from that same
+constructor field; see [Destinations](#destinations-fetch-by-path-enumerate-with-the-sitemap).
 
 The same spec refresh requires `context.campaign`, `originalTimestamp`,
 `sentAt`, and page-event `properties.title`. Track `properties` and Identify
