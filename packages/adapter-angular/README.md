@@ -210,7 +210,7 @@ isCssProperty, toCssKey, CSS_PROPERTIES
 
 // From client
 createClient, fetchExperience, fetchDestinationSitemap, fetchPreviewSession, ContentfulViewDelivery,
-ContentfulViewDeliveryClient, NotFoundError, PreviewSessionFetchError,
+ContentfulViewDeliveryClient, NotFoundError, DestinationPreviewNotSupportedError /* deprecated */, PreviewSessionFetchError,
 LivePreviewConnectionError,
 DELIVERY_HOST, PREVIEW_HOST, PREVIEW_WEBSOCKET_HOST
 

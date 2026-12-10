@@ -4,7 +4,12 @@ import type { ExperienceEvent as PersonalizationEvent } from '@contentful/optimi
 import { serializePersonalization } from './personalization.js';
 import { createDebugLogger, resolveExperience } from '@contentful/experiences-sdk-core';
 import type { PortableRenderPlan, ResolverConfig } from '@contentful/experiences-sdk-core';
-import { destinationApi, resolveDeliveryClient, type ClientOptions } from './client-resolution.js';
+import {
+  destinationApi,
+  destinationPreviewHint,
+  resolveDeliveryClient,
+  type ClientOptions,
+} from './client-resolution.js';
 import { ExperienceFetchError } from './errors.js';
 import { parameterQuery, type ExperienceParameters } from './experience-parameters.js';
 import {
@@ -157,7 +162,7 @@ export async function fetchExperience(
     // Serialize before the request so invalid input is a TypeError, as on the by-id path.
     const extensions = destinationExtensions(personalization);
     return fetchByDestination(
-      { spaceId, destinationId, locator: nodeId },
+      { spaceId, destinationId, locator: nodeId, preview: clientOptions.preview },
       () =>
         extensions === undefined
           ? destination.resolveByNodeId(destinationId, nodeId)
@@ -174,7 +179,7 @@ export async function fetchExperience(
     const destination = destinationApi(client, clientOptions.preview);
     const extensions = destinationExtensions(personalization);
     return fetchByDestination(
-      { spaceId, destinationId, locator: path },
+      { spaceId, destinationId, locator: path, preview: clientOptions.preview },
       () =>
         extensions === undefined
           ? destination.resolveByPath(destinationId, { path })
@@ -274,7 +279,7 @@ async function fetchByExperienceId(
  * branches (by node id, by path).
  */
 async function fetchByDestination(
-  identity: { spaceId: string; destinationId: string; locator: string },
+  identity: { spaceId: string; destinationId: string; locator: string; preview?: boolean },
   resolve: () => Promise<ContentfulViewDelivery.DestinationExperienceResolutionResponse>,
   log: ReturnType<typeof createDebugLogger>,
   resolveOptions: {
@@ -283,7 +288,7 @@ async function fetchByDestination(
     debug: boolean | undefined;
   }
 ): Promise<PortableRenderPlan | DestinationRedirectResult> {
-  const { spaceId, destinationId, locator } = identity;
+  const { spaceId, destinationId, locator, preview } = identity;
   const { config, metadata, debug } = resolveOptions;
 
   log.log('resolving destination experience', { spaceId, destinationId, locator });
@@ -299,7 +304,7 @@ async function fetchByDestination(
     throw new ExperienceFetchError(
       `Failed to resolve Destination "${destinationId}" at "${locator}" (space "${spaceId}"): ` +
         `${reason}. Check network connectivity, the access token, and that the space/` +
-        `destination/node-or-path values are correct.`,
+        `destination/node-or-path values are correct.${destinationPreviewHint(preview)}`,
       { spaceId, experienceId: locator, cause: err }
     );
   }

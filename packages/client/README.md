@@ -28,7 +28,7 @@ if ('redirect' in result) return redirect(result.redirect.path);
 // result is a PortableRenderPlan
 ```
 
-`preview: true` also works for destinations, in `fetchExperience` and `fetchDestinationSitemap`: they call `client.destination.preview.*` (drafts, preview host, `previewToken`). The environment is set once on the client, so there is one client per environment. Inline credentials request the `master` environment (whether the API serves drafts for it is not yet verified live). To preview another environment, build a client for it and pass `{ client, preview: true }`; on that branch `preview` only selects the preview endpoints, and the client owns its own host and token.
+`DestinationPreviewNotSupportedError` is deprecated and never thrown; it stays exported for one release and will then be removed. `preview: true` also works for destinations, in `fetchExperience` and `fetchDestinationSitemap`: they call `client.destination.preview.*` (drafts, preview host, `previewToken`). The environment is set once on the client, so there is one client per environment. Inline credentials request the `master` environment (whether the API serves drafts for it is not yet verified live). To preview another environment, build a client for it and pass `{ client, preview: true }`; on that branch `preview` only selects the preview endpoints, and the client owns its own host and token.
 
 Without `preview`, destinations call the unscoped `client.destination.*`, which has no environment in its route (`spaces/{s}/destinations/...`), so it ignores the client's environment and reads `master`.
 

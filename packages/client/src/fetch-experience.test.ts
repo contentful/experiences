@@ -761,6 +761,40 @@ describe('fetchExperience — destinationId + nodeId', () => {
     expect(mockPreviewDestination.resolveByNodeId).not.toHaveBeenCalled();
   });
 
+  it('points at the preview host in the error when a preview node fetch fails', async () => {
+    const client = new ContentfulViewDeliveryClient({
+      token: 'token-123',
+      spaceId: 'space-1',
+      environmentId: 'master',
+    });
+    mockPreviewDestination.resolveByNodeId.mockRejectedValueOnce(new Error('403 Forbidden'));
+
+    const rejection: unknown = await fetchExperience(
+      destinationOptions,
+      { client, preview: true },
+      resolveOptions
+    ).catch((e) => e);
+
+    expect(rejection).toBeInstanceOf(ExperienceFetchError);
+    expect((rejection as ExperienceFetchError).message).toContain('403 Forbidden');
+    expect((rejection as ExperienceFetchError).message).toContain(
+      'built for the preview host with a preview token'
+    );
+  });
+
+  it('does not mention the preview host in a delivery node fetch error', async () => {
+    mockResolveByNodeId.mockRejectedValueOnce(new Error('503 Service Unavailable'));
+
+    const rejection: unknown = await fetchExperience(
+      destinationOptions,
+      { accessToken: 'delivery-token' },
+      resolveOptions
+    ).catch((e) => e);
+
+    expect(rejection).toBeInstanceOf(ExperienceFetchError);
+    expect((rejection as ExperienceFetchError).message).not.toContain('preview host');
+  });
+
   it('rejects extensions on destination-shaped options at compile time', () => {
     // @ts-expect-error — extensions is not a member of ByDestinationNodeIdExperienceOptions,
     // and TS cannot fall back to ByIdExperienceOptions here because destinationOptions'
@@ -924,6 +958,26 @@ describe('fetchExperience — destinationId + path', () => {
 
     expect(mockResolveByPath).toHaveBeenCalledWith('dest-1', { path: '/products' });
     expect(mockPreviewDestination.resolveByPath).not.toHaveBeenCalled();
+  });
+
+  it('points at the preview host in the error when a preview path fetch fails', async () => {
+    const client = new ContentfulViewDeliveryClient({
+      token: 'token-123',
+      spaceId: 'space-1',
+      environmentId: 'master',
+    });
+    mockPreviewDestination.resolveByPath.mockRejectedValueOnce(new Error('403 Forbidden'));
+
+    const rejection: unknown = await fetchExperience(
+      destinationOptions,
+      { client, preview: true },
+      resolveOptions
+    ).catch((e) => e);
+
+    expect(rejection).toBeInstanceOf(ExperienceFetchError);
+    expect((rejection as ExperienceFetchError).message).toContain(
+      'built for the preview host with a preview token'
+    );
   });
 
   it('rejects extensions on destination-shaped options at compile time', () => {

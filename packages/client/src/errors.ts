@@ -37,3 +37,28 @@ export class ExperienceFetchError extends Error {
     this.experienceId = options.experienceId;
   }
 }
+
+/**
+ * @deprecated Never thrown. Destination fetches now support `preview: true` (they call
+ * `client.destination.preview.*`), so the guard that threw this error is gone. The class stays
+ * exported for one release so existing imports and `instanceof` checks keep compiling; it will
+ * be removed in the next release.
+ */
+export class DestinationPreviewNotSupportedError extends Error {
+  readonly spaceId: string;
+  readonly destinationId: string;
+  readonly nodeId: string | undefined;
+  readonly path: string | undefined;
+
+  constructor(
+    message: string,
+    options: { spaceId: string; destinationId: string; nodeId?: string; path?: string }
+  ) {
+    super(message);
+    this.name = 'DestinationPreviewNotSupportedError';
+    this.spaceId = options.spaceId;
+    this.destinationId = options.destinationId;
+    this.nodeId = options.nodeId;
+    this.path = options.path;
+  }
+}

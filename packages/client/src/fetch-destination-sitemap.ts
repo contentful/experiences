@@ -1,6 +1,11 @@
 import { ContentfulViewDelivery } from '@contentful/experience-delivery';
 import { createDebugLogger } from '@contentful/experiences-sdk-core';
-import { destinationApi, resolveDeliveryClient, type ClientOptions } from './client-resolution.js';
+import {
+  destinationApi,
+  destinationPreviewHint,
+  resolveDeliveryClient,
+  type ClientOptions,
+} from './client-resolution.js';
 import { ExperienceFetchError } from './errors.js';
 
 export type FetchDestinationSitemapOptions = {
@@ -65,7 +70,7 @@ export async function fetchDestinationSitemap(
     throw new ExperienceFetchError(
       `Failed to fetch sitemap for Destination "${destinationId}" (space "${spaceId}"): ` +
         `${reason}. Check network connectivity, the access token, and that the space/` +
-        `destination ids are correct.`,
+        `destination ids are correct.${destinationPreviewHint(clientOptions.preview)}`,
       { spaceId, experienceId: destinationId, cause: err }
     );
   }

@@ -210,5 +210,26 @@ describe('fetchDestinationSitemap', () => {
     expect(error.cause).toBe(networkError);
     expect(error.spaceId).toBe('space-1');
     expect(error.message).toContain('ECONNRESET');
+    expect(error.message).not.toContain('preview host');
+  });
+
+  it('points at the preview host in the error when a preview sitemap fetch fails', async () => {
+    const client = new ContentfulViewDeliveryClient({
+      token: 'token-123',
+      spaceId: 'space-1',
+      environmentId: 'master',
+    });
+    mockPreviewSitemap.mockRejectedValue(new Error('403 Forbidden'));
+
+    const rejection: unknown = await fetchDestinationSitemap(destinationOptions, {
+      client,
+      preview: true,
+    }).catch((e) => e);
+
+    expect(rejection).toBeInstanceOf(ExperienceFetchError);
+    expect((rejection as ExperienceFetchError).message).toContain('403 Forbidden');
+    expect((rejection as ExperienceFetchError).message).toContain(
+      'built for the preview host with a preview token'
+    );
   });
 });

@@ -30,6 +30,7 @@ fetchPreviewSession(previewSessionOptions, clientOptions, resolveOptions) // Asy
 createClient(options)                       // Functional constructor matching the SDK's option shape
 ContentfulViewDeliveryClient                // Re-exported delivery client for advanced use cases
 NotFoundError                               // Thrown when the Experience ID or Destination path doesn't exist
+DestinationPreviewNotSupportedError         // Deprecated: never thrown now that Destinations support preview; removed in the next release
 PreviewSessionFetchError                   // Thrown when fetching a Preview Session fails
 LivePreviewConnectionError                 // Reported when the live-preview connection fails
 ContentfulViewDelivery                      // Full error namespace from the delivery client

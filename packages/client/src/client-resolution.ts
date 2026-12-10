@@ -108,3 +108,16 @@ export function destinationApi(
 ): DestinationApi {
   return preview ? client.destination.preview : client.destination;
 }
+
+/**
+ * Appended to a failed destination fetch's message when `preview` is set. The
+ * preview route is environment-scoped, and the generated client cannot tell
+ * whether a caller-supplied client points at the preview host, so a wrong host
+ * or token only shows up as a failed request.
+ */
+export function destinationPreviewHint(preview: boolean | undefined): string {
+  return preview
+    ? ' With preview: true the request uses the environment-scoped Destination route, so ' +
+        'the client must be built for the preview host with a preview token.'
+    : '';
+}
