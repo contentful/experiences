@@ -240,10 +240,13 @@ Keep the wrappers but choose their element and display. The plan container takes
 `displayContents`, and `wrapperProps`. Scope wrappers take the same fields, plus `clickable` and
 `trackViews`, `trackHovers`, and `trackClicks`, through `scopeWrapper`. `as` accepts any HTML element
 that can have children, or a component that forwards the wrapper's attributes, children, and ref to
-its root. `displayContents={false}` keeps a wrapper's own box and semantics. A wrapper with
-semantics of its own, such as `ul`, `li`, `table`, or `button`, sets `displayContents: false`,
+its root. A component given to `as` also receives `scopes`, the scopes the wrapper represents, so it
+can render differently per Fragment or provide its own context to the run's content.
+`displayContents={false}` keeps a wrapper's own box and semantics. A wrapper with semantics of its
+own, such as `ul`, `li`, `table`, or `button`, should be paired with `displayContents: false`,
 because `display: contents` has caused accessibility-tree bugs on semantic elements, mostly in
-Safari. `clickable` marks the scope's content as a click target when it is not semantic.
+Safari. The SDK does not change `displayContents` based on `as`. `clickable` marks the scope's
+content as a click target when it is not semantic.
 `wrapperProps` passes `className`, `id`, `style`, `aria-*`, and `data-*` attributes to the wrapper
 in every render state.
 
@@ -252,6 +255,25 @@ are the scopes the wrapper represents, `parent` is the registration of the node 
 run, and `slot` is that slot's name. Returning `false` leaves the scope unwrapped, which is the
 no-wrapper mode of options 3 and 4. A component can also declare, in its registration, that one of
 its slots stays ungrouped. The scopes in that slot are then unwrapped.
+
+The function is called once per scope run, so each Fragment can get its own configuration. It can
+key on a scope's `entityKind`, `entityId`, `entityKindId`, or `variantId`, on the parent
+registration, and on the slot name. It receives metadata, not content. Decisions that depend on a
+node's content belong in the component, which reads its scopes from `useExperienceNode()`.
+
+```tsx
+<ExperienceRenderer
+  experience={plan}
+  config={registry}
+  scopeWrapper={({ scopes }) => {
+    const fragment = scopes.find((scope) => scope.entityKind === 'ExperienceFragment');
+    if (fragment?.entityId === 'promo-banner') {
+      return { as: PromoFrame, trackClicks: false, wrapperProps: { className: 'promo' } };
+    }
+    return fragment?.variantId === 'default' ? {} : { wrapperProps: { className: 'variant' } };
+  }}
+/>
+```
 
 ```tsx
 <ExperienceRenderer
