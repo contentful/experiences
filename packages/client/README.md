@@ -16,7 +16,7 @@ The primary fetch + resolve entry point. Fetches an Experience payload and resol
 - **By destination node id**: `{ spaceId, destinationId, nodeId }`.
 - **By Experience id**: `{ spaceId, environmentId, experienceId, … }`. Use it when you already hold an id, and for preview.
 
-The destination forms are space-scoped (no `environmentId`, `locale`, `parameters` or `extensions`) and accept `personalization`; with it set, the request is sent as a POST instead of the cacheable GET. They return `PortableRenderPlan | DestinationRedirectResult`: a redirect node resolves to `{ redirect: { path } }`, which you follow instead of rendering.
+The destination forms take no `locale`, `parameters` or `extensions`, and an optional `environmentId` that is valid only with `preview: true` and accept `personalization`; with it set, the request is sent as a POST instead of the cacheable GET. They return `PortableRenderPlan | DestinationRedirectResult`: a redirect node resolves to `{ redirect: { path } }`, which you follow instead of rendering.
 
 ```ts
 const result = await fetchExperience(
@@ -28,7 +28,9 @@ if ('redirect' in result) return redirect(result.redirect.path);
 // result is a PortableRenderPlan
 ```
 
-`preview: true` with a destination throws `DestinationPreviewNotSupportedError` (a bridge; use the by-id form for preview). It does not fire on the `{ client }` branch.
+`DestinationPreviewNotSupportedError` is deprecated and never thrown; it stays exported for one release and will then be removed. `preview: true` also works for destinations, in `fetchExperience` and `fetchDestinationSitemap`: they call `client.destination.preview.*` (drafts, preview host, `previewToken`). A client reads one environment. With inline credentials the SDK builds that client for each call, and it requests the `master` environment unless the destination options set `environmentId`, which throws without `preview: true` (delivery has no environment support) or together with `{ client }`. To preview another environment you can also build a client for it and pass `{ client, preview: true }`; on that branch `preview` only selects the preview endpoints, and the client owns its own host and token.
+
+Without `preview`, destinations call the unscoped `client.destination.*`, which has no environment in its route (`spaces/{s}/destinations/...`), so it ignores the client's environment and reads `master`.
 
 By-ID options accept a first-class `personalization` object containing a profile id and events. Additional Experience Delivery options remain under `extensions`; use `extensions: { sourceMap: {} }` to request a content source map. Client merges both into the XDA request body and uses the POST operation whenever either capability is present.
 

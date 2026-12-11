@@ -64,7 +64,7 @@ helper. The build tools require Node.js 22.12 or later.
 
 ## Browser transport and preview
 
-This package owns its Delivery and optional Preview clients. It can use the Content Delivery API (CDA) and, when configured, the Content Preview API (CPA). Destination operations remain delivery-only. `fetchByDestinationNode` and `fetchByDestinationPath` accept `personalization` and use the same consent, interceptor and profile handling as by-ID fetches: they send the stored profile id and keep the one XDA returns.
+This package owns its Delivery and optional Preview clients. It can use the Content Delivery API (CDA) and, when configured, the Content Preview API (CPA). `fetchByDestinationNode` and `fetchByDestinationPath` accept `preview: true` to read drafts through the configured CPA client, scoped to the configured environment; without it they read published content from `master`. They accept `personalization` and use the same consent, interceptor and profile handling as by-ID fetches: they send the stored profile id and keep the one XDA returns, except on a preview fetch, which never stores a returned profile.
 
 The inherited readonly `api` exposes the full Personalization and Analytics service clients
 through `api.personalization` and `api.analytics`, plus their shared `api.config`; inherited readonly `config` retains the
@@ -934,7 +934,7 @@ from both the package root and `@contentful/experiences-web/runtime`.
 
 Missing Experiences surface the delivery client's `NotFoundError`; other delivery and resolution errors propagate so the application can apply its normal error policy. Destination operations use the delivery service and return either a resolved plan or a redirect result; route redirects at the application boundary.
 
-For a by-ID fetch, `preview: true` selects the configured CPA client and throws if no preview client was configured. The delivery client's errors, including `NotFoundError`, otherwise propagate. Destination fetches remain delivery-only.
+For a by-ID or Destination fetch, `preview: true` selects the configured CPA client and throws if no preview client was configured. The delivery client's errors, including `NotFoundError`, otherwise propagate.
 
 ## Current limitations
 

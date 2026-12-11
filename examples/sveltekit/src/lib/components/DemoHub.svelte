@@ -54,8 +54,8 @@
   </ul>
   <p style="color: #4b5563;">
     Options: <code>?personalization=true</code>, <code>?debug=true</code>,
-    <code>?locale=de-DE</code> (passed through to resolver metadata). Destinations do not support
-    preview.
+    <code>?locale=de-DE</code> (passed through to resolver metadata). The Destination routes read
+    published content; preview is on the by-id route.
   </p>
 
   <h2>By Experience id</h2>

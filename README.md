@@ -126,7 +126,7 @@ One `fetchExperience` call fetches the payload from the Destinations Delivery AP
 
 It throws `NotFoundError` when no node claims the path. A Destination redirect node comes back as `{ redirect: { path } }`, which you follow instead of rendering. See [Error handling](#fetchexperienceexperienceoptions-clientoptions-resolveoptions) in the API reference for routing `NotFoundError` to your framework's 404.
 
-To fetch one Experience by id instead (for example, to preview a draft), pass `{ spaceId, environmentId, experienceId }`. See [Destinations](#destinations) for when to use which.
+To fetch one Experience by id instead (for example, when you already hold an id), pass `{ spaceId, environmentId, experienceId }`. See [Destinations](#destinations) for when to use which.
 
 The signature is three grouped params: what to fetch (a Destination path or an Experience id), how to fetch (auth), and how to resolve (component config plus per-render `metadata` and a `debug` switch). Each group evolves on its own, so new options and transport settings fit their respective group without reshaping the signature.
 
@@ -149,8 +149,8 @@ A Destination maps URL paths to Experiences through its nodes, so your app route
 
 - **Redirects.** The destination forms return `PortableRenderPlan | DestinationRedirectResult`. A redirect node resolves to `{ redirect: { path } }`; navigate there instead of rendering.
 - **Personalization.** Both destination forms accept `personalization` (a profile id plus events), the same as by-id. It switches the request from a cacheable GET to a POST.
-- **Scope.** Destination delivery is space-scoped: no `environmentId`, `locale`, `parameters`, or `extensions` on the destination forms.
-- **Preview.** Not supported on Destinations yet. `preview: true` with a destination throws `DestinationPreviewNotSupportedError` (re-exported by every adapter). Use the by-id form, with a `previewToken`, for preview and live preview.
+- **Scope.** Destination delivery is space-scoped, so there is no `locale`, `parameters`, or `extensions` on the destination forms. `environmentId` is optional and only valid with `preview: true`.
+- **Preview.** Pass `preview: true` with a `previewToken` to read drafts: `fetchExperience` and `fetchDestinationSitemap` then call the Destinations preview endpoints on the preview host. As in `contentful.js`, a client reads one environment. With inline credentials the SDK builds that client for each call, from the optional `environmentId`; with `{ client }` you build it yourself. Inline credentials request the `master` environment unless you pass `environmentId` in the destination options (preview only; delivery has no environment support, so it throws without `preview: true`). You can also build a client for another environment and pass `{ client, preview: true }`; `environmentId` throws together with `{ client }`. Without `preview`, Destinations use the unscoped route, which has no environment and ignores the client's. Use the by-id form for live preview (Preview Sessions).
 - **Static generation.** Page through `fetchDestinationSitemap` to enumerate paths, then call `fetchExperience` for each `path`. The sitemap is a free function; the Node and Web runtimes have no sitemap method.
 
 ```ts
@@ -974,7 +974,7 @@ export const load = async ({ params }) => {
 <ServerExperienceRenderer experience={data.experience} config={experienceConfig} />
 ```
 
-To fetch by Experience id instead (for example, for preview), pass `{ spaceId, environmentId, experienceId }`; see [Destinations](#destinations). Everything else applies identically: advanced setup (preview, async `resolveData`), the API reference below, merge precedence, and design tokens. Substitute the Svelte spelling of each hook.
+To fetch by Experience id instead (for example, when you already hold an id), pass `{ spaceId, environmentId, experienceId }`; see [Destinations](#destinations). Everything else applies identically: advanced setup (preview, async `resolveData`), the API reference below, merge precedence, and design tokens. Substitute the Svelte spelling of each hook.
 
 ---
 

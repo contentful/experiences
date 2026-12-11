@@ -4,6 +4,7 @@ import {
   fetchExperience,
   serializePersonalization,
   PREVIEW_HOST,
+  type ClientOptions,
   type DestinationRedirectResult,
   type ExperienceRequestExtensions,
   type ExperienceParameters,
@@ -84,12 +85,24 @@ export type FetchByDestinationNodeOptions = {
   destinationId: string;
   nodeId: string;
   personalization?: FetchPersonalizationOptions;
+  /**
+   * Read drafts through the configured preview client
+   * (`client.destination.preview.*`, scoped to the configured environment).
+   * Throws when the runtime has no `preview` configuration.
+   */
+  preview?: boolean;
 };
 
 export type FetchByDestinationPathOptions = {
   destinationId: string;
   path: string;
   personalization?: FetchPersonalizationOptions;
+  /**
+   * Read drafts through the configured preview client
+   * (`client.destination.preview.*`, scoped to the configured environment).
+   * Throws when the runtime has no `preview` configuration.
+   */
+  preview?: boolean;
 };
 
 /** Structural contract implemented by the shared runtime. */
@@ -226,11 +239,7 @@ export class ContentfulExperiences<TConfig extends Config = Config> implements E
     options: FetchExperienceOptions,
     resolveOptions: FetchResolveOptions
   ): Promise<PortableRenderPlan> {
-    if (options.preview === true && this.#previewClient === undefined) {
-      throw new Error(
-        'fetchExperience() called with preview: true but this runtime has no preview client'
-      );
-    }
+    const client = this.#client('fetchExperience', options.preview);
     const resolverConfig = requireResolverConfig(resolveOptions);
     return fetchExperience(
       {
@@ -245,11 +254,7 @@ export class ContentfulExperiences<TConfig extends Config = Config> implements E
             : serializePersonalization(options.personalization),
         extensions: options.extensions,
       },
-      {
-        client: options.preview
-          ? (this.#previewClient as ContentfulViewDeliveryClient)
-          : this.#deliveryClient,
-      },
+      { client },
       { config: resolverConfig, ...this.#mergeFetchResolveOptions(resolveOptions) }
     );
   }
@@ -258,6 +263,7 @@ export class ContentfulExperiences<TConfig extends Config = Config> implements E
     options: FetchByDestinationNodeOptions,
     resolveOptions: FetchResolveOptions
   ): Promise<PortableRenderPlan | DestinationRedirectResult> {
+    const clientOptions = this.#destinationClientOptions('fetchByDestinationNode', options.preview);
     const resolverConfig = requireResolverConfig(resolveOptions);
     return fetchExperience(
       {
@@ -269,7 +275,7 @@ export class ContentfulExperiences<TConfig extends Config = Config> implements E
             ? undefined
             : serializePersonalization(options.personalization),
       },
-      { client: this.#deliveryClient },
+      clientOptions,
       { config: resolverConfig, ...this.#mergeFetchResolveOptions(resolveOptions) }
     );
   }
@@ -278,6 +284,7 @@ export class ContentfulExperiences<TConfig extends Config = Config> implements E
     options: FetchByDestinationPathOptions,
     resolveOptions: FetchResolveOptions
   ): Promise<PortableRenderPlan | DestinationRedirectResult> {
+    const clientOptions = this.#destinationClientOptions('fetchByDestinationPath', options.preview);
     const resolverConfig = requireResolverConfig(resolveOptions);
     return fetchExperience(
       {
@@ -289,9 +296,31 @@ export class ContentfulExperiences<TConfig extends Config = Config> implements E
             ? undefined
             : serializePersonalization(options.personalization),
       },
-      { client: this.#deliveryClient },
+      clientOptions,
       { config: resolverConfig, ...this.#mergeFetchResolveOptions(resolveOptions) }
     );
+  }
+
+  /** The owned delivery client, or the preview client when `preview` is set. */
+  #client(method: string, preview: boolean | undefined): ContentfulViewDeliveryClient {
+    if (preview !== true) return this.#deliveryClient;
+    if (this.#previewClient === undefined) {
+      throw new Error(
+        `${method}() called with preview: true but this runtime has no preview client`
+      );
+    }
+    return this.#previewClient;
+  }
+
+  /**
+   * Client options for a Destination fetch. Only the preview case sets
+   * `preview`, which makes the free function use `client.destination.preview.*`
+   * (drafts, scoped to this runtime's environment). The delivery shape stays
+   * `{ client }`, which reads the unscoped `client.destination.*` (master).
+   */
+  #destinationClientOptions(method: string, preview: boolean | undefined): ClientOptions {
+    const client = this.#client(method, preview);
+    return preview === true ? { client, preview: true } : { client };
   }
 
   #mergeResolveOptions(

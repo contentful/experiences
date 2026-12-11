@@ -12,8 +12,8 @@
  * distinguishable-404 contract.
  *
  * `environmentId` is `undefined` for the destination-shaped `fetchExperience`
- * branches — the destinations delivery endpoints are space-scoped only, with
- * no environment segment, unlike the by-id path.
+ * branches — the error does not report a destination's `environmentId` (the
+ * unscoped endpoints have no environment segment), unlike the by-id path.
  */
 export class ExperienceFetchError extends Error {
   readonly spaceId: string;
@@ -38,19 +38,10 @@ export class ExperienceFetchError extends Error {
 }
 
 /**
- * Thrown by `fetchExperience` and `fetchDestinationSitemap` when
- * `clientOptions.preview` is `true` for a destination-shaped call
- * (`destinationId` + `nodeId`/`path`, or a sitemap fetch). The Destinations
- * Delivery API has no preview host or preview-token support yet, so this
- * guards against silently hitting the production host with a preview token
- * it doesn't accept.
- *
- * This is a bridge, not a permanent design: revisit once the platform ships
- * preview support for destinations.
- *
- * Only fires for the inline-credentials branch of `ClientOptions`. A
- * caller-supplied `{ client }` already ignores `preview` entirely, per that
- * branch's existing contract.
+ * @deprecated Never thrown. Destination fetches now support `preview: true` (they call
+ * `client.destination.preview.*`), so the guard that threw this error is gone. The class stays
+ * exported for one release so existing imports and `instanceof` checks keep compiling; it will
+ * be removed in the next release.
  */
 export class DestinationPreviewNotSupportedError extends Error {
   readonly spaceId: string;

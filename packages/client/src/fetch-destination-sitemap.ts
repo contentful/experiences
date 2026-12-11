@@ -1,12 +1,22 @@
 import { ContentfulViewDelivery } from '@contentful/experience-delivery';
 import { createDebugLogger } from '@contentful/experiences-sdk-core';
-import { assertDestinationPreviewSupported } from './destination-guards.js';
-import { resolveDeliveryClient, type ClientOptions } from './client-resolution.js';
+import {
+  assertDestinationEnvironment,
+  destinationApi,
+  destinationPreviewHint,
+  resolveDeliveryClient,
+  type ClientOptions,
+} from './client-resolution.js';
 import { ExperienceFetchError } from './errors.js';
 
 export type FetchDestinationSitemapOptions = {
   spaceId: string;
   destinationId: string;
+  /**
+   * Environment to read. Defaults to `master`. Only valid with inline
+   * credentials and `preview: true`; throws with `{ client }` or without `preview`.
+   */
+  environmentId?: string;
 };
 
 export type FetchDestinationSitemapPaginationOptions = {
@@ -44,20 +54,22 @@ export async function fetchDestinationSitemap(
   clientOptions: ClientOptions,
   paginationOptions: FetchDestinationSitemapPaginationOptions = {}
 ): Promise<DestinationSitemapResult> {
-  const { spaceId, destinationId } = destinationOptions;
+  const { spaceId, destinationId, environmentId } = destinationOptions;
   const log = createDebugLogger(false, 'client');
 
-  if (!('client' in clientOptions)) {
-    assertDestinationPreviewSupported(clientOptions.preview, { spaceId, destinationId });
-  }
-
-  const client = resolveDeliveryClient(clientOptions, { spaceId }, log, 'fetchDestinationSitemap');
+  assertDestinationEnvironment(clientOptions, environmentId, 'fetchDestinationSitemap');
+  const client = resolveDeliveryClient(
+    clientOptions,
+    { spaceId, environmentId },
+    log,
+    'fetchDestinationSitemap'
+  );
 
   const { limit, pageNext, pagePrev } = paginationOptions;
 
   let response: ContentfulViewDelivery.DestinationSitemap;
   try {
-    response = await client.destination.sitemap(destinationId, {
+    response = await destinationApi(client, clientOptions.preview).sitemap(destinationId, {
       limit,
       pageNext,
       pagePrev,
@@ -70,7 +82,7 @@ export async function fetchDestinationSitemap(
     throw new ExperienceFetchError(
       `Failed to fetch sitemap for Destination "${destinationId}" (space "${spaceId}"): ` +
         `${reason}. Check network connectivity, the access token, and that the space/` +
-        `destination ids are correct.`,
+        `destination ids are correct.${destinationPreviewHint(clientOptions.preview)}`,
       { spaceId, experienceId: destinationId, cause: err }
     );
   }

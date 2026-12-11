@@ -112,6 +112,24 @@ describe.each([byNode, byPath])('Web Destination fetch %s', (_label, method, fet
     expect(runtime.states.profile.current).toEqual({ id: 'returned' });
   });
 
+  it('forwards preview to the runtime and does not store the profile XDA returns', async () => {
+    const runtime = createRuntime();
+    const fetch = vi.spyOn(RuntimeContentfulExperiences.prototype, method).mockResolvedValue({
+      nodes: [],
+      personalization: { profileId: 'returned' },
+    } as never);
+
+    await (
+      runtime[method] as (options: object, resolve: typeof resolveOptions) => Promise<unknown>
+    )({ ...locator, preview: true }, resolveOptions);
+
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      { ...locator, preview: true, personalization: { profileId: 'visitor' } },
+      resolveOptions
+    );
+    expect(runtime.states.profile.current).toEqual({ id: 'visitor' });
+  });
+
   it('returns a redirect unchanged and leaves the profile alone', async () => {
     const runtime = createRuntime();
     vi.spyOn(RuntimeContentfulExperiences.prototype, method).mockResolvedValue({

@@ -87,7 +87,8 @@ export default async function HomePage({ searchParams }: PageProps) {
         <p style={muted}>
           Options: <code style={code}>?personalization=true</code>,{' '}
           <code style={code}>?debug=true</code>, <code style={code}>?locale=de-DE</code> (passed
-          through to resolver metadata). Destinations do not support preview.
+          through to resolver metadata). The Destination routes read published content; preview is
+          on the by-id route.
         </p>
 
         <h2>By Experience id</h2>

@@ -141,7 +141,7 @@ both automatic tracking and these manual calls.
 
 ### Optional: preview mode
 
-Preview is not supported on Destinations (`fetchExperience` throws `DestinationPreviewNotSupportedError`), so it lives on the by-id route. Append `?preview=true` to an `/experiences/<id>` URL to read from the Content Preview API (`preview.xdn.contentful.com`) instead. Preview requires a **Content Preview API token** — the CDA token is rejected by that host.
+This example wires preview on the by-id route only; its Destination routes read published content (Destinations also accept `preview: true` with a preview token). Append `?preview=true` to an `/experiences/<id>` URL to read from the Content Preview API (`preview.xdn.contentful.com`) instead. Preview requires a **Content Preview API token** — the CDA token is rejected by that host.
 
 Add it to `.env.local`:
 
