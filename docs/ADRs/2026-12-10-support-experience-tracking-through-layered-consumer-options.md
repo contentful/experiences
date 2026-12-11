@@ -26,19 +26,21 @@ SDK keeps all of them.
   variant, and optimization.
 - **Plan attribution** - The record of every scope in a plan, keyed by occurrence key. Each node also
   carries its own attribution: the scopes it belongs to, and the scopes it is the top-level node of.
-- **Plan container** - The element that holds one rendered plan. It supplies the lookup from keys to
-  scopes.
+- **Plan wrapper** - The element that holds one rendered plan. It is the Experience's tracked
+  element, and it carries the plan's attribution, which supplies the lookup from keys to scopes.
 - **Scope run** - The consecutive sibling nodes that make up one scope. The top-level nodes of a
   scope always form one run.
-- **Scope wrapper** - The element the renderer renders around a scope run. It carries the scope's
-  tracking attributes, so components forward nothing.
+- **Scope wrapper** - The element the renderer renders around the scope run of a Fragment. It
+  carries the Fragment's tracking attributes, so components forward nothing.
 - **Node root** - The outermost DOM element a node renders. A node renders several roots when it
   renders a fragment.
-- **Tracked element** - The DOM element the SDK observes for a scope: the scope wrapper, or a node
-  root when the renderer does not wrap the scope.
-- **Tracking attributes** - `data-ctfl-*` attributes on a plan container and on each tracked
-  element. The container carries the plan's attribution, and a tracked element carries the scopes it
-  represents. Other attributes override one interaction on one element.
+- **Tracked element** - The DOM element the SDK observes for a scope: the plan wrapper for the
+  Experience, the scope wrapper for a Fragment, or a node root when the renderer does not wrap the
+  scope.
+- **Tracking attributes** - `data-ctfl-*` attributes on a plan wrapper and on each tracked
+  element. The plan wrapper carries the plan's attribution and the Experience's scope, and any other
+  tracked element carries the scopes it represents. Other attributes override one interaction on one
+  element.
 - **Automatic tracking** - The Web SDK finds elements that carry tracking attributes and observes
   them. Views, clicks, and hovers are on by default.
 - **Manual tracking** - The application registers an element with `tracking.enableElement()` and
@@ -83,33 +85,35 @@ several scopes.
 
 - **Scope kinds.** Views are reported for Experiences and Fragments. Clicks and hovers are reported
   for Fragments. A click is attributed to the innermost Fragment of the nearest tracked element.
-- **A scope is tracked through one element.** By default the renderer wraps each scope run in a
-  scope wrapper, and the wrapper is the tracked element. Nodes inside the run carry nothing. When the
-  renderer does not wrap a scope, the top-level nodes of the scope are the tracked elements. A node
-  in the middle of a scope carries no tracking attributes, and its tracking ref does nothing, so
-  components can apply their carriers without conditions.
+- **A scope is tracked through one element.** By default the plan wrapper is the Experience's
+  tracked element, and the renderer wraps each Fragment's scope run in a scope wrapper, which is the
+  Fragment's tracked element. Nodes inside the run carry nothing. When the renderer does not wrap a
+  scope, the top-level nodes of the scope are the tracked elements. A node in the middle of a scope
+  carries no tracking attributes, and its tracking ref does nothing, so components can apply their
+  carriers without conditions.
 - **Every node kind is covered the same way.** Registered components, Experience Templates, and
-  nodes inside slots are all nodes with attribution. The plan container supplies the lookup that
+  nodes inside slots are all nodes with attribution. The plan wrapper supplies the lookup that
   turns keys into scopes.
 - **Many to many.** A Fragment rendered as several root elements is one wrapper, and one view,
-  click, and hover series. Scopes that cover the same run share one wrapper, and a scope nested
-  inside another gets its own wrapper inside the outer one. Reports follow the scope-kind rules
-  above. Two copies of the same plan, rendered in separate containers, are separate occurrences.
+  click, and hover series. Fragments that cover the same run share one wrapper, and a Fragment
+  nested inside another gets its own wrapper inside the outer one. The plan wrapper surrounds them
+  all, so an Experience has one wrapper. Reports follow the scope-kind rules
+  above. Two copies of the same plan, rendered in separate plan wrappers, are separate occurrences.
 - **Not tracked automatically.** A node without an ID, a plan fetched without a source map, a root
-  rendered into a portal outside the plan container, and an unregistered node whose fallback does
+  rendered into a portal outside the plan wrapper, and an unregistered node whose fallback does
   not apply the same carriers. For a portal root, the integrator registers the portaled element with
   `trackingRef` (option 4) or manually (option 7).
 
 ### How tracking is layered
 
-| Layer                              | Role in tracking                                                                                                                           |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `@contentful/experiences-sdk-core` | Resolves plans, derives scope attribution, groups scope runs, and builds tracking attributes. It has no dependencies.                      |
-| `@contentful/experiences-runtime`  | Builds events, applies consent, and delivers them. It is shared by the Web and Node SDKs.                                                  |
-| `@contentful/experiences-web`      | Detects views, clicks, and hovers in the browser. Provides automatic and manual tracking. Framework-agnostic.                              |
-| `@contentful/experiences-node`     | Sends events from the server for one request.                                                                                              |
-| Framework adapters                 | Render plans, supply the plan container, and expose tracking attributes and refs to components. They have no tracking engine of their own. |
-| `@contentful/experiences-nextjs`   | Glue over the React adapter and the Node SDK. Server-rendered markup carries the same tracking attributes.                                 |
+| Layer                              | Role in tracking                                                                                                                         |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `@contentful/experiences-sdk-core` | Resolves plans, derives scope attribution, groups scope runs, and builds tracking attributes. It has no dependencies.                    |
+| `@contentful/experiences-runtime`  | Builds events, applies consent, and delivers them. It is shared by the Web and Node SDKs.                                                |
+| `@contentful/experiences-web`      | Detects views, clicks, and hovers in the browser. Provides automatic and manual tracking. Framework-agnostic.                            |
+| `@contentful/experiences-node`     | Sends events from the server for one request.                                                                                            |
+| Framework adapters                 | Render plans, supply the plan wrapper, and expose tracking attributes and refs to components. They have no tracking engine of their own. |
+| `@contentful/experiences-nextjs`   | Glue over the React adapter and the Node SDK. Server-rendered markup carries the same tracking attributes.                               |
 
 Detection and delivery are separate. Detection decides that an interaction happened. Delivery builds
 a valid event, checks consent, and sends it. Every option below changes only how an element becomes
@@ -126,7 +130,7 @@ tracked. Delivery is identical for all of them.
   hovers, or clicks off globally. The `trackViews`, `trackHovers`, and `trackClicks` props override
   it for the nodes of one renderer or one hook call. Manual registration ignores the global setting;
   opt out per interaction instead.
-- **One carrier per scope.** Track a scope with the renderer's scope wrapper, with
+- **One carrier per scope.** Track a scope with the renderer's wrapper, with
   `trackingAttributes`, or with `trackingRef`, never with more than one. For a scope the renderer
   wraps, `trackingAttributes` is empty and `trackingRef` does nothing.
 - **Analytics without personalization.** A plan without personalization still carries attribution,
@@ -180,7 +184,7 @@ scope the renderer wraps. The hook accepts the same `trackViews`, `trackHovers`,
 `clickable` overrides as the renderer. Three
 conditions decide which option fits. Each option's lists refer back to them.
 
-- **Code ownership.** Structure-sensitive code only justifies leaving the default container when the
+- **Code ownership.** Structure-sensitive code only justifies leaving the default wrappers when the
   integrator cannot change it, for example because it is third-party or maintained by another team.
   Code the integrator owns is better changed, which keeps option 1. Scope wrappers appear where
   content editors place Fragments in slots, so the developer who owns the structure-sensitive code
@@ -199,9 +203,10 @@ conditions decide which option fits. Each option's lists refer back to them.
 ### 1. Default wrapper
 
 `ExperienceRenderer` renders one `div` with `display: contents` around each plan, and one around
-each scope run: the consecutive nodes that make up one Experience or Fragment. The plan container
-supplies the lookup for keys. Each scope wrapper carries its scope's tracking attributes, so
-components forward nothing and need no changes. A Fragment of several nodes, a text-only root, and a
+each Fragment's scope run: the consecutive nodes that make up the Fragment. The plan wrapper tracks
+the Experience and supplies the lookup for keys, so an Experience has a single wrapper. Each scope
+wrapper carries its Fragment's tracking attributes, so components forward nothing and need no
+changes. A Fragment of several nodes, a text-only root, and a
 component that drops its rest props are all tracked like any other. Wrappers are `display: contents`,
 so they add no layout box.
 
@@ -236,9 +241,10 @@ Avoid it when:
 
 ### 2. Configured wrapper
 
-Keep the wrappers but choose their element and display. The plan container takes `as`,
-`displayContents`, and `wrapperProps`. Scope wrappers take the same fields, plus `clickable` and
-`trackViews`, `trackHovers`, and `trackClicks`, through `scopeWrapper`. `as` accepts any HTML element
+Keep the wrappers but choose their element and display. The plan wrapper takes `as`,
+`displayContents`, `wrapperProps`, `clickable`, and `trackViews`, `trackHovers`, and `trackClicks`,
+which configure the Experience. Fragment wrappers take the same fields through `scopeWrapper`. `as`
+accepts any HTML element
 that can have children, or a component that forwards the wrapper's attributes, children, and ref to
 its root. A component given to `as` also receives `scopes`, the scopes the wrapper represents, so it
 can render differently per Fragment or provide its own context to the run's content.
@@ -250,13 +256,14 @@ content as a click target when it is not semantic.
 `wrapperProps` passes `className`, `id`, `style`, `aria-*`, and `data-*` attributes to the wrapper
 in every render state.
 
-`scopeWrapper` is an object, or a function of `{ scopes, parent, slot }` that returns one. `scopes`
-are the scopes the wrapper represents, `parent` is the registration of the node whose slot holds the
-run, and `slot` is that slot's name. Returning `false` leaves the scope unwrapped, which is the
-no-wrapper mode of options 3 and 4. A component can also declare, in its registration, that one of
-its slots stays ungrouped. The scopes in that slot are then unwrapped.
+`scopeWrapper` configures Fragments. It is an object, or a function of `{ scopes, parent, slot }`
+that returns one. `scopes` are the scopes the wrapper represents, `parent` is the registration of
+the node whose slot holds the run, and `slot` is that slot's name. Returning `false` leaves the
+Fragment unwrapped, which is the no-wrapper mode of options 3 and 4. A component can also declare,
+in its registration, that one of its slots stays ungrouped. The Fragments in that slot are then
+unwrapped.
 
-The function is called once per scope run, so each Fragment can get its own configuration. It can
+The function is called once per Fragment run, so each Fragment can get its own configuration. It can
 key on a scope's `entityKind`, `entityId`, `entityKindId`, or `variantId`, on the parent
 registration, and on the slot name. It receives metadata, not content. Decisions that depend on a
 node's content belong in the component, which reads its scopes from `useExperienceNode()`.
@@ -297,7 +304,7 @@ const Carousel = defineComponent({
 Use it when:
 
 - The parent element requires a specific child element, such as `tbody` in a `table`. Set `as` on
-  the container or a wrapper.
+  the plan wrapper or a scope wrapper.
 - Structure-sensitive code that cannot be changed keys on the wrapper's element type or position,
   and a wrapper of the right element type satisfies it.
 - The integrator needs styling or accessibility hooks on a wrapper, such as `className`, `id`, or
@@ -317,10 +324,10 @@ Avoid it when:
 
 ### 3. No wrapper, tracking attributes on the rendered element
 
-Pass `as={false}` to render no container and no scope wrappers, or `scopeWrapper={false}` to keep
-the container and render no scope wrappers. The integrator places the plan's `trackingAttributes` on
-an element it already renders, and components apply their node's `trackingAttributes` to their
-roots.
+Pass `as={false}` to render no plan wrapper and no scope wrappers, or `scopeWrapper={false}` to keep
+the plan wrapper, which still tracks the Experience, and render no scope wrappers. The integrator
+places the plan's `trackingAttributes` on an element it already renders, and components apply their
+node's `trackingAttributes` to their roots.
 
 ```tsx
 <ExperienceRenderer experience={plan} config={registry} as={false}>
@@ -342,7 +349,7 @@ A component with several roots spreads the same `trackingAttributes` on each roo
 Use it when:
 
 - The DOM must not gain an element because structure-sensitive code that cannot be changed depends
-  on it, or the parent element rejects any container.
+  on it, or the parent element rejects any wrapper.
 - The elements that should be tracked are ones the components already render.
 - Markup produced on the server must carry tracking attributes. Attributes survive in the HTML
   without client React, unlike a ref (see option 4).
@@ -356,13 +363,13 @@ Avoid it when:
 - The element is a component that does not forward rest props, so the attributes are dropped. Use
   option 4 if it forwards a `ref`.
 - The element that receives the plan's attributes does not contain every node root of the plan. The
-  Web SDK resolves keys through the nearest plan container, so roots outside it are not tracked.
+  Web SDK resolves keys through the nearest plan wrapper, so roots outside it are not tracked.
 - A root is text-only, so no element can carry the attributes. Use option 1, or wrap the text in a
   real element.
 
 ### 4. No wrapper, a ref on the rendered element
 
-With `as={false}`, or `scopeWrapper` returning `false` for a scope, and no container attributes,
+With `as={false}`, or `scopeWrapper` returning `false` for a scope, and no plan wrapper attributes,
 `trackingRef` registers each root through
 `tracking.enableElement()` with the node's scope as `data`. It adds no data attributes and clears the
 registration on unmount. `trackViews`, `trackHovers`, and `trackClicks` set to `false` skip one
@@ -392,8 +399,8 @@ Use it when:
 - The integrator wants per-element opt-in with the global automatic settings off, or per-element
   options that change after mount. The ref registers through `tracking.enableElement()`, which does
   not depend on the global settings and re-registers when options change.
-- A root is rendered into a portal outside the plan container. A registered element needs no
-  container, so the ref tracks it wherever it connects. Leave that scope unwrapped.
+- A root is rendered into a portal outside the plan wrapper. A registered element needs no
+  plan wrapper, so the ref tracks it wherever it connects. Leave that scope unwrapped.
 
 Avoid it when:
 
@@ -441,8 +448,8 @@ Avoid it when:
 For a host with its own container, error, and unknown-node behavior, compose the SDK's building
 blocks: `resolveNodeProps`, `ExperienceNode`, and `createExperienceNode` from the adapter's
 `custom-renderer` entry, `groupScopeRuns` from the core package to find each scope's run, and
-`resolveExperienceTrackingAttributes` for the container and the wrappers. The component can wrap
-runs itself, or attach either carrier to the nodes, as in options 3 to 5.
+`resolveExperienceTrackingAttributes` for the plan wrapper and the scope wrappers. The component can
+wrap runs itself, or attach either carrier to the nodes, as in options 3 to 5.
 
 ```tsx
 function ManagedExperience({ plan, config }: ManagedExperienceProps) {
@@ -499,20 +506,20 @@ Avoid it when:
 Use `@contentful/experiences-web` without a framework adapter, from any framework or plain
 JavaScript. Two routes exist, and an application can use both.
 
-**Attributes.** Put tracking attributes on a plan container and on the elements that represent
+**Attributes.** Put tracking attributes on a plan wrapper and on the elements that represent
 scopes; automatic tracking finds them, including elements added or removed later. `resolveExperienceTrackingAttributes()` from
 `@contentful/experiences-web/tracking-attributes` builds the attribute set from plan or node
 attribution.
 
 ```ts
-// Plan attribution goes on the container; node attribution goes on each node root.
+// Plan attribution goes on the plan wrapper; node attribution goes on each node root.
 function stamp(element: HTMLElement, attributes: TrackingAttributes) {
   for (const [name, value] of Object.entries(attributes)) {
     if (value !== undefined) element.setAttribute(name, value);
   }
 }
 
-stamp(containerElement, resolveExperienceTrackingAttributes(plan.attribution));
+stamp(planWrapperElement, resolveExperienceTrackingAttributes(plan.attribution));
 stamp(rootElement, resolveExperienceTrackingAttributes(node.attribution));
 ```
 
@@ -556,7 +563,7 @@ Server rendering is not an additional option. It applies options 1 to 3 on the s
 writes the same tracking attributes, and the browser's automatic tracking observes the markup after
 the Web SDK starts. Browser tracking needs no separate analytics runtime.
 
-- The server `ExperienceRenderer` renders the container and the scope wrappers, or neither with
+- The server `ExperienceRenderer` renders the plan wrapper and the scope wrappers, or neither with
   `as={false}` and `trackingAttributes` in the render context, as in options 1 to 3. The server
   `trackingRef` does nothing because refs do not run on the server.
 - A `scopeWrapper` function runs where the renderer runs. Props passed from a Server Component to a
@@ -579,9 +586,9 @@ every row, which is the reason the SDK keeps more than one.
 | ---------------------------------------------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | Small team, little personalization experience, wants analytics quickly | 1                | Nothing about the parent element or surrounding code needs a decision.                                                             |
 | Green-field app, no markup constraints                                 | 1, 2             | Whether the parent element accepts a `div`.                                                                                        |
-| Brown-field app with structure-sensitive code the team can change      | 1, 2             | Update the code; the container is then harmless.                                                                                   |
-| Brown-field app with structure-sensitive code the team cannot change   | 2, 3, 4          | Whether a container of the right element type is enough.                                                                           |
-| Tables, lists, and selects as parent elements                          | 2, 3, 4          | Whether the parent element accepts the container element.                                                                          |
+| Brown-field app with structure-sensitive code the team can change      | 1, 2             | Update the code; the wrapper is then harmless.                                                                                     |
+| Brown-field app with structure-sensitive code the team cannot change   | 2, 3, 4          | Whether a wrapper of the right element type is enough.                                                                             |
+| Tables, lists, and selects as parent elements                          | 2, 3, 4          | Whether the parent element accepts the wrapper element.                                                                            |
 | Components with a fragment or several roots                            | 1, 3, 4          | The default wrapper covers them. With it off, the same attributes apply to each root; refs need a key per root.                    |
 | Components that map or filter slot children                            | 1, 3, 4          | A wrapped run reaches them as one child. Declare the slot ungrouped, or leave the scope unwrapped.                                 |
 | Code that strips, clones, or enumerates `data-*` attributes            | 4, 5, 6\*, 7     | Attributes must not be the only carrier.                                                                                           |
@@ -589,7 +596,7 @@ every row, which is the reason the SDK keeps more than one.
 | Server-rendered or static markup                                       | 1, 2, 3          | Attributes survive without client React; refs need it. See [Server-rendered markup in Next.js](#server-rendered-markup-in-nextjs). |
 | Analytics only, no personalization                                     | Any              | A plan without personalization still carries attribution.                                                                          |
 | Text-only roots                                                        | 1                | The scope wrapper is the element.                                                                                                  |
-| Portal roots                                                           | 4, 7             | Registered elements need no plan container.                                                                                        |
+| Portal roots                                                           | 4, 7             | Registered elements need no plan wrapper.                                                                                          |
 | Framework without an adapter, or a custom adapter                      | 7                | No adapter layer is available.                                                                                                     |
 | Interactions with no rendered Experience, such as conversions          | 7                | No element exists to observe.                                                                                                      |
 
@@ -598,7 +605,8 @@ every row, which is the reason the SDK keeps more than one.
 ## Consequences
 
 - Most integrators use option 1 and never meet the others. Defaults stay simple.
-- With the default wrappers, a scope of several roots, text-only roots, or SVG roots is tracked
+- With the default wrappers, an Experience is tracked through one element, and each Fragment through
+  one more. A scope of several roots, text-only roots, or SVG roots is tracked
   through one element. Views and hovers across its roots form one session. The wrappers add no
   layout box and, being roleless `div` elements, do not change the accessibility tree.
 - Every option reaches the same delivery path, so consent, profile, and queue behavior are the same
@@ -607,16 +615,16 @@ every row, which is the reason the SDK keeps more than one.
   inherits it.
 - Matching the Optimization SDK Suite's names and option ladder lets integrators and documentation
   carry over between the suites. Where the plan model forces a difference, the difference is limited
-  to the unit of tracking (scopes), the per-plan container, the scope wrapper that stands in for a
+  to the unit of tracking (scopes), the per-plan wrapper, the scope wrapper that stands in for a
   per-entry wrapper, and the keyed ref for several roots.
 - The adapters expose several surfaces (renderer props, render context, hook results, exported
   helpers) that must stay consistent with the Web SDK's attributes and `tracking` methods. The
   Next.js adapter mirrors them.
 - A scope wrapper groups a run of slot children into one child. Components that map or filter their
-  slot children declare the slot ungrouped, and the scopes in it use the no-wrapper options.
+  slot children declare the slot ungrouped, and the Fragments in it use the no-wrapper options.
 - Run grouping lives in the core package, so every adapter and custom renderer shares one definition
   of a scope run.
-- Roots rendered into a portal outside the plan container are not tracked automatically. Integrators
+- Roots rendered into a portal outside the plan wrapper are not tracked automatically. Integrators
   register the portaled element with `trackingRef` or the Web SDK.
 - Keeping every option has a cost. Maintainers carry a larger test and reference-implementation
   matrix, and each public change to the Web SDK's attributes or `tracking` methods must be mirrored
@@ -634,7 +642,7 @@ readers can anticipate the differences from React. They are illustrative only an
 Expected differences from React:
 
 - Directives, actions, and template refs bind to the integrator's own element, so options 3 and 4 are
-  the natural default and the container options (1 and 2) are less relevant. An adapter can still
+  the natural default and the wrapper options (1 and 2) are less relevant. An adapter can still
   render scope wrappers with its own element primitives, using the core package's run grouping.
 - Cleanup follows each framework's destroy hook. Call `clearElement()` there so elements that stay in
   the document stop tracking.
