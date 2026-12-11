@@ -12,9 +12,8 @@
  * distinguishable-404 contract.
  *
  * `environmentId` is `undefined` for the destination-shaped `fetchExperience`
- * branches — destination options carry no environment (the unscoped endpoints
- * have no environment segment; a preview client carries its own), unlike the
- * by-id path.
+ * branches — the error does not report a destination's `environmentId` (the
+ * unscoped endpoints have no environment segment), unlike the by-id path.
  */
 export class ExperienceFetchError extends Error {
   readonly spaceId: string;

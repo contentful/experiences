@@ -5,6 +5,7 @@ import { serializePersonalization } from './personalization.js';
 import { createDebugLogger, resolveExperience } from '@contentful/experiences-sdk-core';
 import type { PortableRenderPlan, ResolverConfig } from '@contentful/experiences-sdk-core';
 import {
+  assertDestinationEnvironment,
   destinationApi,
   destinationPreviewHint,
   resolveDeliveryClient,
@@ -58,8 +59,9 @@ export type ByIdExperienceOptions = {
 
 /**
  * Resolve an Experience by the Destination Node instead of `experienceId`.
- * The destinations delivery endpoints are space-scoped only: no `environmentId`,
- * and the generated delivery client sends no `locale`, unlike the by-id path.
+ * Delivery destinations are space-scoped only (always `master`); only preview
+ * reads an environment, via the optional `environmentId`. The generated
+ * delivery client sends no `locale`, unlike the by-id path.
  * Supplying `personalization` switches the request from the cacheable GET to
  * the POST that carries it.
  */
@@ -67,6 +69,12 @@ export type ByDestinationNodeIdExperienceOptions = {
   spaceId: string;
   destinationId: string;
   nodeId: string;
+  /**
+   * Environment to read. Defaults to `master`. Only valid with inline
+   * credentials and `preview: true`; throws with `{ client }` (the client owns
+   * its environment) or without `preview` (delivery has no environment support).
+   */
+  environmentId?: string;
   /** Profile and events used by XDA to personalize the resolved Experience. */
   personalization?: PersonalizationOptions;
 };
@@ -74,14 +82,16 @@ export type ByDestinationNodeIdExperienceOptions = {
 /**
  * Resolve an Experience by the absolute path wired up to a
  * Destination Node, instead of a node id directly. Same scoping as
- * `ByDestinationNodeIdExperienceOptions` — no `environmentId`, and no `locale`
- * from the generated client.
+ * `ByDestinationNodeIdExperienceOptions` — same optional `environmentId`
+ * (preview only), and no `locale` from the generated client.
  */
 export type ByDestinationPathExperienceOptions = {
   spaceId: string;
   destinationId: string;
   /** Absolute path to resolve. Must start with `/`. */
   path: string;
+  /** Environment to read. Same rules as `ByDestinationNodeIdExperienceOptions.environmentId`. */
+  environmentId?: string;
   /** Profile and events used by XDA to personalize the resolved Experience. */
   personalization?: PersonalizationOptions;
 };
@@ -144,6 +154,10 @@ export async function fetchExperience(
 ): Promise<PortableRenderPlan | DestinationRedirectResult> {
   const { config, metadata, debug } = resolveOptions;
   const log = createDebugLogger(debug, 'client');
+
+  if ('destinationId' in experienceOptions) {
+    assertDestinationEnvironment(clientOptions, experienceOptions.environmentId, 'fetchExperience');
+  }
 
   const client = resolveDeliveryClient(
     clientOptions,

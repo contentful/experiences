@@ -14,8 +14,10 @@ export type ClientOptions =
        * Flip between delivery (default) and preview at request time. When
        * `true`, uses `previewToken` and the preview host; when `false` or
        * unset, uses `accessToken` and the delivery host. Destination calls
-       * also switch to `client.destination.preview.*`. Inline credentials
-       * carry no environment for destinations, so they read `master`.
+       * also switch to `client.destination.preview.*`, which reads the
+       * `environmentId` of the destination options (default `master`).
+       * Destinations have no environment support on delivery, so
+       * `environmentId` without `preview: true` throws.
        */
       preview?: boolean;
       /**
@@ -33,7 +35,8 @@ export type ClientOptions =
        * destination sitemap, which read drafts from the environment the client
        * was constructed with. Build `client` against the preview host with a
        * preview token. By-id fetches ignore this flag: a caller-supplied client
-       * owns its own host and token.
+       * owns its own host and token. Destination options must not set
+       * `environmentId` with `{ client }`: the client already owns its environment.
        */
       preview?: boolean;
     };
@@ -41,9 +44,8 @@ export type ClientOptions =
 /**
  * Identity the generated delivery client binds at construction time
  * (`@contentful/experience-delivery` 1.0.0-dev.13+ — spaceId/environmentId
- * moved from per-call arguments to client options). Destination options carry
- * no environment, so `environmentId` is omitted for them and defaults to
- * `master`.
+ * moved from per-call arguments to client options). Destination options may
+ * omit `environmentId`, which then defaults to `master`.
  */
 export type DeliveryClientIdentity = {
   spaceId: string;
@@ -82,6 +84,32 @@ export function resolveDeliveryClient(
 }
 
 /**
+ * Guards the optional `environmentId` on destination options. Destinations
+ * have no environment support on delivery (a deliberate API decision), so an
+ * environment is only valid on the preview routes, and a caller-supplied
+ * client already owns its environment.
+ */
+export function assertDestinationEnvironment(
+  clientOptions: ClientOptions,
+  environmentId: string | undefined,
+  callerName: string
+): void {
+  if (environmentId === undefined) return;
+  if ('client' in clientOptions) {
+    throw new Error(
+      `${callerName}() called with environmentId and a pre-made client. ` +
+        `Build the client for that environment instead.`
+    );
+  }
+  if (!clientOptions.preview) {
+    throw new Error(
+      `${callerName}() called with environmentId but not preview: true. ` +
+        `Destinations only support environments in preview; delivery always reads master.`
+    );
+  }
+}
+
+/**
  * The destination operations shared by the unscoped and the preview
  * sub-clients of the generated delivery client.
  */
@@ -100,7 +128,8 @@ export type DestinationApi = Pick<
  *
  * Unscoped `destination.*` has no environment segment, so it always reads
  * `master` and ignores the client's `environmentId`. Only `destination.preview.*`
- * reads the environment the client was constructed with.
+ * reads the environment the client was constructed with (inline credentials
+ * build it from the options' `environmentId`).
  */
 export function destinationApi(
   client: ContentfulViewDeliveryClient,

@@ -1,6 +1,7 @@
 import { ContentfulViewDelivery } from '@contentful/experience-delivery';
 import { createDebugLogger } from '@contentful/experiences-sdk-core';
 import {
+  assertDestinationEnvironment,
   destinationApi,
   destinationPreviewHint,
   resolveDeliveryClient,
@@ -11,6 +12,11 @@ import { ExperienceFetchError } from './errors.js';
 export type FetchDestinationSitemapOptions = {
   spaceId: string;
   destinationId: string;
+  /**
+   * Environment to read. Defaults to `master`. Only valid with inline
+   * credentials and `preview: true`; throws with `{ client }` or without `preview`.
+   */
+  environmentId?: string;
 };
 
 export type FetchDestinationSitemapPaginationOptions = {
@@ -48,10 +54,16 @@ export async function fetchDestinationSitemap(
   clientOptions: ClientOptions,
   paginationOptions: FetchDestinationSitemapPaginationOptions = {}
 ): Promise<DestinationSitemapResult> {
-  const { spaceId, destinationId } = destinationOptions;
+  const { spaceId, destinationId, environmentId } = destinationOptions;
   const log = createDebugLogger(false, 'client');
 
-  const client = resolveDeliveryClient(clientOptions, { spaceId }, log, 'fetchDestinationSitemap');
+  assertDestinationEnvironment(clientOptions, environmentId, 'fetchDestinationSitemap');
+  const client = resolveDeliveryClient(
+    clientOptions,
+    { spaceId, environmentId },
+    log,
+    'fetchDestinationSitemap'
+  );
 
   const { limit, pageNext, pagePrev } = paginationOptions;
 

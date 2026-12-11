@@ -150,6 +150,44 @@ describe('fetchDestinationSitemap', () => {
     expect(mockSitemap).not.toHaveBeenCalled();
   });
 
+  it('reads the given environmentId with inline credentials and preview: true', async () => {
+    await fetchDestinationSitemap(
+      { ...destinationOptions, environmentId: 'staging' },
+      { accessToken: 'delivery-token', previewToken: 'preview-token', preview: true }
+    );
+
+    expect(ContentfulViewDeliveryClient).toHaveBeenCalledWith(
+      expect.objectContaining({ token: 'preview-token', environmentId: 'staging' })
+    );
+    expect(mockPreviewSitemap).toHaveBeenCalled();
+  });
+
+  it('throws when environmentId is set without preview: true', async () => {
+    await expect(
+      fetchDestinationSitemap(
+        { ...destinationOptions, environmentId: 'staging' },
+        { accessToken: 'delivery-token', previewToken: 'preview-token' }
+      )
+    ).rejects.toThrow('environmentId but not preview: true');
+    expect(mockSitemap).not.toHaveBeenCalled();
+  });
+
+  it('throws when environmentId is combined with a caller-supplied client', async () => {
+    const client = new ContentfulViewDeliveryClient({
+      token: 'preview-token',
+      spaceId: 'space-1',
+      environmentId: 'master',
+    });
+
+    await expect(
+      fetchDestinationSitemap(
+        { ...destinationOptions, environmentId: 'staging' },
+        { client, preview: true }
+      )
+    ).rejects.toThrow('environmentId and a pre-made client');
+    expect(mockPreviewSitemap).not.toHaveBeenCalled();
+  });
+
   it('uses destination.preview.sitemap for a caller-supplied client when preview is true', async () => {
     const client = new ContentfulViewDeliveryClient({
       token: 'preview-token',

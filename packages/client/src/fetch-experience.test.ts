@@ -719,6 +719,59 @@ describe('fetchExperience — destinationId + nodeId', () => {
     expect(mockPreviewDestination.resolveByNodeId).not.toHaveBeenCalled();
   });
 
+  it('reads the given environmentId with inline credentials and preview: true (node id)', async () => {
+    await fetchExperience(
+      { ...destinationOptions, environmentId: 'staging' },
+      { accessToken: 'delivery-token', previewToken: 'preview-token', preview: true },
+      resolveOptions
+    );
+
+    expect(ContentfulViewDeliveryClient).toHaveBeenCalledWith(
+      expect.objectContaining({ token: 'preview-token', environmentId: 'staging' })
+    );
+    expect(mockPreviewDestination.resolveByNodeId).toHaveBeenCalled();
+  });
+
+  it('defaults to master when preview is true and no environmentId is given (node id)', async () => {
+    await fetchExperience(
+      destinationOptions,
+      { accessToken: 'delivery-token', previewToken: 'preview-token', preview: true },
+      resolveOptions
+    );
+
+    expect(ContentfulViewDeliveryClient).toHaveBeenCalledWith(
+      expect.objectContaining({ environmentId: 'master' })
+    );
+  });
+
+  it('throws when environmentId is set without preview: true (node id)', async () => {
+    await expect(
+      fetchExperience(
+        { ...destinationOptions, environmentId: 'staging' },
+        { accessToken: 'delivery-token', previewToken: 'preview-token' },
+        resolveOptions
+      )
+    ).rejects.toThrow('environmentId but not preview: true');
+    expect(mockResolveByNodeId).not.toHaveBeenCalled();
+  });
+
+  it('throws when environmentId is combined with a caller-supplied client (node id)', async () => {
+    const client = new ContentfulViewDeliveryClient({
+      token: 'preview-token',
+      spaceId: 'space-1',
+      environmentId: 'master',
+    });
+
+    await expect(
+      fetchExperience(
+        { ...destinationOptions, environmentId: 'staging' },
+        { client, preview: true },
+        resolveOptions
+      )
+    ).rejects.toThrow('environmentId and a pre-made client');
+    expect(mockPreviewDestination.resolveByNodeId).not.toHaveBeenCalled();
+  });
+
   it('uses destination.preview.resolveByNodeId for a caller-supplied client when preview is true', async () => {
     const client = new ContentfulViewDeliveryClient({
       token: 'preview-token',
@@ -930,6 +983,59 @@ describe('fetchExperience — destinationId + path', () => {
       path: '/products',
     });
     expect(mockResolveByPath).not.toHaveBeenCalled();
+  });
+
+  it('reads the given environmentId with inline credentials and preview: true (path)', async () => {
+    await fetchExperience(
+      { ...destinationOptions, environmentId: 'staging' },
+      { accessToken: 'delivery-token', previewToken: 'preview-token', preview: true },
+      resolveOptions
+    );
+
+    expect(ContentfulViewDeliveryClient).toHaveBeenCalledWith(
+      expect.objectContaining({ token: 'preview-token', environmentId: 'staging' })
+    );
+    expect(mockPreviewDestination.resolveByPath).toHaveBeenCalled();
+  });
+
+  it('defaults to master when preview is true and no environmentId is given (path)', async () => {
+    await fetchExperience(
+      destinationOptions,
+      { accessToken: 'delivery-token', previewToken: 'preview-token', preview: true },
+      resolveOptions
+    );
+
+    expect(ContentfulViewDeliveryClient).toHaveBeenCalledWith(
+      expect.objectContaining({ environmentId: 'master' })
+    );
+  });
+
+  it('throws when environmentId is set without preview: true (path)', async () => {
+    await expect(
+      fetchExperience(
+        { ...destinationOptions, environmentId: 'staging' },
+        { accessToken: 'delivery-token', previewToken: 'preview-token' },
+        resolveOptions
+      )
+    ).rejects.toThrow('environmentId but not preview: true');
+    expect(mockResolveByPath).not.toHaveBeenCalled();
+  });
+
+  it('throws when environmentId is combined with a caller-supplied client (path)', async () => {
+    const client = new ContentfulViewDeliveryClient({
+      token: 'preview-token',
+      spaceId: 'space-1',
+      environmentId: 'master',
+    });
+
+    await expect(
+      fetchExperience(
+        { ...destinationOptions, environmentId: 'staging' },
+        { client, preview: true },
+        resolveOptions
+      )
+    ).rejects.toThrow('environmentId and a pre-made client');
+    expect(mockPreviewDestination.resolveByPath).not.toHaveBeenCalled();
   });
 
   it('uses destination.preview.resolveByPath for a caller-supplied client when preview is true', async () => {
