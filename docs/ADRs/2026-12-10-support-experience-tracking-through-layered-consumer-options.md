@@ -182,7 +182,10 @@ conditions decide which option fits. Each option's lists refer back to them.
 
 - **Code ownership.** Structure-sensitive code only justifies leaving the default container when the
   integrator cannot change it, for example because it is third-party or maintained by another team.
-  Code the integrator owns is better changed, which keeps option 1.
+  Code the integrator owns is better changed, which keeps option 1. Scope wrappers appear where
+  content editors place Fragments in slots, so the developer who owns the structure-sensitive code
+  does not choose where they go. A component that depends on its slot's exact children declares the
+  slot ungrouped once, instead of deciding at each use.
 - **Parent element validity.** A `div` is invalid inside parent elements such as `table`, `tbody`,
   `ul`, `select`, or SVG, and inside phrasing-only parents.
 - **Slot semantics.** A scope wrapper groups a run of slot children into one child. A component that
@@ -222,6 +225,7 @@ Use it when:
   `display: contents`, they do not affect flex or grid layout.
 - Components render roots of any shape, and any structure-sensitive code is the integrator's to
   change (see Code ownership).
+- The wrapper has no role of its own, so it does not change the accessibility tree.
 
 Avoid it when:
 
@@ -236,9 +240,12 @@ Keep the wrappers but choose their element and display. The plan container takes
 `displayContents`, and `wrapperProps`. Scope wrappers take the same fields, plus `clickable` and
 `trackViews`, `trackHovers`, and `trackClicks`, through `scopeWrapper`. `as` accepts any HTML element
 that can have children, or a component that forwards the wrapper's attributes, children, and ref to
-its root. `displayContents={false}` keeps a wrapper's own box and semantics. `clickable` marks the
-scope's content as a click target when it is not semantic. `wrapperProps` passes `className`, `id`,
-`style`, `aria-*`, and `data-*` attributes to the wrapper in every render state.
+its root. `displayContents={false}` keeps a wrapper's own box and semantics. A wrapper with
+semantics of its own, such as `ul`, `li`, `table`, or `button`, sets `displayContents: false`,
+because `display: contents` has caused accessibility-tree bugs on semantic elements, mostly in
+Safari. `clickable` marks the scope's content as a click target when it is not semantic.
+`wrapperProps` passes `className`, `id`, `style`, `aria-*`, and `data-*` attributes to the wrapper
+in every render state.
 
 `scopeWrapper` is an object, or a function of `{ scopes, parent, slot }` that returns one. `scopes`
 are the scopes the wrapper represents, `parent` is the registration of the node whose slot holds the
@@ -569,6 +576,9 @@ every row, which is the reason the SDK keeps more than one.
 ## Consequences
 
 - Most integrators use option 1 and never meet the others. Defaults stay simple.
+- With the default wrappers, a scope of several roots, text-only roots, or SVG roots is tracked
+  through one element. Views and hovers across its roots form one session. The wrappers add no
+  layout box and, being roleless `div` elements, do not change the accessibility tree.
 - Every option reaches the same delivery path, so consent, profile, and queue behavior are the same
   everywhere. A change to delivery applies to all options.
 - The global disable is enforced at the shared delivery path, not in each option, so every option
