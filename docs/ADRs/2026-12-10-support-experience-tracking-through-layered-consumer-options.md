@@ -122,6 +122,55 @@ Detection and delivery are separate. Detection decides that an interaction happe
 a valid event, checks consent, and sends it. Every option below changes only how an element becomes
 tracked. Delivery is identical for all of them.
 
+```mermaid
+flowchart LR
+  core["sdk-core<br/>plans, scopes, attributes, run grouping"]
+  app["Application code"]
+  subgraph carriers["How an element becomes tracked (options 1 to 7)"]
+    adapters["Framework adapters and Next.js<br/>wrappers, attributes, refs"]
+    manual["Attributes, refs, and manual calls<br/>written by the application"]
+  end
+  web["experiences-web<br/>detects views, clicks, hovers"]
+  node["experiences-node<br/>server-side events"]
+  runtime["experiences-runtime<br/>builds events, applies consent"]
+  api[("Analytics API")]
+
+  core --> adapters
+  core --> web
+  adapters -->|"tracking attributes and refs"| web
+  app --> adapters
+  app --> manual
+  app --> node
+  manual -->|"attributes, enableElement, trackView"| web
+  web -->|"interaction"| runtime
+  node --> runtime
+  runtime -->|"consent and profile allow it"| api
+```
+
+The following sequence shows one view from detection to delivery. Only the first step differs between
+options.
+
+```mermaid
+sequenceDiagram
+  participant V as Visitor
+  participant E as Tracked element
+  participant W as Web SDK
+  participant R as Runtime
+  participant A as Analytics API
+
+  Note over E,W: Attributes, a ref, or enableElement() make the element tracked
+  W->>E: observe
+  V->>E: element becomes visible
+  W->>W: resolve the element's scope
+  W->>R: view interaction with the scope
+  R->>R: check consent and allowedEventTypes, require a profile
+  alt allowed and a profile exists
+    R->>A: send the analytics event
+  else not allowed or no profile
+    R--xR: drop the event
+  end
+```
+
 ### Behavior shared by every option
 
 - **Consent and profile.** Consent gates all tracking: automatic, attribute-driven, manual, and
@@ -188,6 +237,27 @@ Experience's top-level node is a `page` template. Its `content` slot holds a `He
 contains a `Button`, so `cta` nests inside `promo`. In the markup, `s0`, `s1`, and `s2` stand for the
 scope keys of the Experience, `promo`, and `cta`. Real keys are opaque, and the
 `data-ctfl-attribution` value is abbreviated.
+
+```mermaid
+flowchart TD
+  subgraph s0["s0: the Experience, tracked by the plan wrapper"]
+    page["page template"]
+    hero["Hero"]
+    subgraph s1["s1: Fragment promo"]
+      banner["Banner"]
+      subgraph s2["s2: Fragment cta"]
+        button["Button"]
+      end
+    end
+    page -->|"content slot"| hero
+    page -->|"content slot"| banner
+    banner -->|"actions slot"| button
+  end
+```
+
+A node belongs to every scope that encloses it, and it is top-level only for the scope it starts.
+`Button` belongs to `s0`, `s1`, and `s2`, and is the top-level node only of `s2`. `Banner` is
+top-level for `s1`.
 
 Components obtain their carriers from `useExperienceNode()`, which returns `trackingAttributes`,
 `trackingRef`, `getTrackingRef(key)`, and the node's `attribution`. The carriers are empty for a
@@ -873,6 +943,24 @@ Avoid it when:
 - The integrator registers elements that stay in the document after tracking should stop. Call
   `clearElement()` for those. The SDK drops overrides for elements removed from the document.
 - The integrator needs plan attribution but did not request it. Request `sourceMap` with the fetch.
+
+The questions combine into this route. Start from option 1 and move only when a question forces it.
+
+```mermaid
+flowchart TD
+  start(["Start"]) --> q0{"Is a framework adapter available,<br/>and can the default renderer<br/>express your components?"}
+  q0 -->|"no adapter"| o7["Option 7"]
+  q0 -->|"the renderer cannot express them"| o56["Option 5 or 6"]
+  q0 -->|"yes"| q1{"Structure-sensitive code<br/>the team cannot change?"}
+  q1 -->|"yes"| q1b{"Does a wrapper of the<br/>right element satisfy it?"}
+  q1b -->|"yes"| o2["Option 2"]
+  q1b -->|"no"| o34["Option 3 or 4<br/>one root: forward attributes or a ref<br/>several roots: same attributes, or a keyed ref per root"]
+  q1 -->|"no"| q2{"Parent element<br/>accepts a div?"}
+  q2 -->|"no"| o2b["Option 2, or option 3 or 4"]
+  q2 -->|"yes"| q3{"Component depends on<br/>its exact slot children?"}
+  q3 -->|"yes"| slot["Declare the slot ungrouped (option 2),<br/>or use option 3 or 4"]
+  q3 -->|"no"| o1["Option 1"]
+```
 
 ## Server-rendered markup in Next.js
 
