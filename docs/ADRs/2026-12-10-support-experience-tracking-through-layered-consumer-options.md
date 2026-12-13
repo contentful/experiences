@@ -200,36 +200,6 @@ sequenceDiagram
 
 The full mechanics are in the [Web SDK interaction tracking reference][web-tracking].
 
-### The example plan
-
-The examples in [The options](#the-options) are illustrative and all render one plan so the options
-can be compared. The Experience's top-level node is a `page` template. Its `content` slot holds a
-`Hero` and a Fragment `promo`, which contains a `Banner`. The `Banner`'s `actions` slot holds a
-Fragment `cta`, which contains a `Button`, so `cta` nests inside `promo`. In the markup, `s0`, `s1`,
-and `s2` stand for the scope keys of the Experience, `promo`, and `cta`. Real keys are opaque, and
-the `data-ctfl-attribution` value is abbreviated.
-
-```mermaid
-flowchart TD
-  subgraph s0["s0: the Experience, tracked by the plan wrapper"]
-    page["page template"]
-    hero["Hero"]
-    subgraph s1["s1: Fragment promo"]
-      banner["Banner"]
-      subgraph s2["s2: Fragment cta"]
-        button["Button"]
-      end
-    end
-    page -->|"content slot"| hero
-    page -->|"content slot"| banner
-    banner -->|"actions slot"| button
-  end
-```
-
-A node belongs to every scope that encloses it, and it is top-level only for the scope it starts.
-`Button` belongs to `s0`, `s1`, and `s2`, and is the top-level node only of `s2`. `Banner` is
-top-level for `s1`.
-
 ## Decision
 
 Support tracking as a set of options that share one foundation, and keep all of them. Integrators
@@ -300,7 +270,7 @@ to them.
 In short:
 
 ```mermaid
-flowchart TD
+flowchart LR
   q1{"Unchangeable structure-sensitive code?"}
   q1 -->|"yes"| o234["Option 2, 3, or 4"]
   q1 -->|"no"| q2{"Parent accepts a div?"}
@@ -309,6 +279,36 @@ flowchart TD
   q3 -->|"yes"| o2s["Ungroup the slot (option 2), or option 3 or 4"]
   q3 -->|"no"| o1["Option 1"]
 ```
+
+### The example plan
+
+The option examples below are illustrative and all render one plan so the options can be compared.
+The Experience's top-level node is a `page` template. Its `content` slot holds a `Hero` and a
+Fragment `promo`, which contains a `Banner`. The `Banner`'s `actions` slot holds a Fragment `cta`,
+which contains a `Button`, so `cta` nests inside `promo`. In the markup, `s0`, `s1`, and `s2` stand
+for the scope keys of the Experience, `promo`, and `cta`. Real keys are opaque, and the
+`data-ctfl-attribution` value is abbreviated.
+
+```mermaid
+flowchart TD
+  subgraph s0["s0: the Experience, tracked by the plan wrapper"]
+    page["page template"]
+    hero["Hero"]
+    subgraph s1["s1: Fragment promo"]
+      banner["Banner"]
+      subgraph s2["s2: Fragment cta"]
+        button["Button"]
+      end
+    end
+    page -->|"content slot"| hero
+    page -->|"content slot"| banner
+    banner -->|"actions slot"| button
+  end
+```
+
+A node belongs to every scope that encloses it, and it is top-level only for the scope it starts.
+`Button` belongs to `s0`, `s1`, and `s2`, and is the top-level node only of `s2`. `Banner` is
+top-level for `s1`.
 
 ### 1. Default wrapper
 
