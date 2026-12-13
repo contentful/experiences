@@ -953,84 +953,137 @@ every row, which is the reason the SDK keeps more than one.
 
 ## Appendix: illustrative adapters for other frameworks
 
-These sketches show what the same options look like on top of the Web SDK in Angular and Svelte, so
-readers can anticipate the differences from React. They are illustrative only and are not tested.
+These sketches show what working with an Angular adapter or a Svelte adapter could look like. They
+follow the React adapter's option ladder: the renderer wraps scopes by default (option 1), and a
+component can take over tracking its own element (option 5). The package names and APIs are
+illustrative only. No such adapters are proposed here.
 
 Expected differences from React:
 
-- Directives, actions, and template refs bind to the integrator's own element, so options 3 and 4 are
-  the natural default and the wrapper options (1 and 2) are less relevant. An adapter can still
-  render scope wrappers with its own element primitives, using the core package's run grouping.
-- Cleanup follows each framework's destroy hook. Call `clearElement()` there so elements that stay in
-  the document stop tracking.
-- Component conventions for forwarding attributes and refs follow each framework's own model.
-- Server rendering and hydration follow each framework's own model; attributes written on the server
+- Each adapter exposes the framework's own primitives in place of `useExperienceNode()`: an injection
+  function and a directive in Angular, a context function and an action in Svelte.
+- The renderer's wrapper behavior and the `scopeWrapper` options are the same as in React, because
+  they come from the core package's run grouping.
+- Cleanup follows each framework's destroy hook, so removed elements stop tracking.
+- Server rendering and hydration follow each framework's own model. Attributes written on the server
   work the same way as in Next.js.
-
-Both sketches assume the application creates one SDK instance in a shared module and keeps it for
-the page's lifetime. `scope` is an entry of `plan.attribution.scopes`.
-
-```ts
-/* Application code: experiences.ts */
-import { ContentfulExperiences } from '@contentful/experiences-web';
-
-export const experiences = new ContentfulExperiences({ spaceId, environmentId, delivery });
-```
 
 ### Angular
 
-A directive registers its host element and clears it when the directive is destroyed.
+```ts
+/* Application code */
+import { Component, input } from '@angular/core';
+import {
+  ExperienceRendererComponent,
+  type Config,
+  type ExperiencePlan,
+} from '@contentful/experiences-angular';
+
+@Component({
+  selector: 'app-banner',
+  standalone: true,
+  template: `
+    <aside class="banner">
+      <h2>{{ title() }}</h2>
+      <ng-content />
+    </aside>
+  `,
+})
+export class BannerComponent {
+  readonly title = input.required<string>();
+}
+
+const config: Config = {
+  experienceTemplates: { page: PageComponent },
+  components: { Hero: HeroComponent, Banner: BannerComponent, Button: ButtonComponent },
+};
+
+@Component({
+  selector: 'app-home',
+  standalone: true,
+  imports: [ExperienceRendererComponent],
+  template: `<ctfl-experience [experience]="plan" [config]="config" />`,
+})
+export class HomeComponent {
+  readonly plan = input.required<ExperiencePlan>();
+  readonly config = config;
+}
+```
+
+A component that owns the tracked element uses the adapter's directive, which reads the node from
+dependency injection. It is the counterpart of option 5's `trackingRef`.
 
 ```ts
 /* Application code */
-import { Directive, ElementRef, effect, inject, input } from '@angular/core';
-import type { TrackingAttribution } from '@contentful/experiences-web';
-import { experiences } from './experiences';
+import { Component, input } from '@angular/core';
+import { CtflTrackDirective, injectExperienceNode } from '@contentful/experiences-angular';
 
-@Directive({ selector: '[ctflTrack]', standalone: true })
-export class CtflTrackDirective {
-  readonly ctflTrack = input.required<TrackingAttribution>();
-  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-
-  constructor() {
-    effect((onCleanup) => {
-      experiences.tracking.enableElement('views', this.element, { data: this.ctflTrack() });
-      onCleanup(() => experiences.tracking.clearElement('views', this.element));
-    });
-  }
+@Component({
+  selector: 'app-promo-card',
+  standalone: true,
+  imports: [CtflTrackDirective],
+  template: `
+    <aside class="promo-card" ctflTrack>
+      <h2>{{ title() }}</h2>
+      <ng-content />
+    </aside>
+  `,
+})
+export class PromoCardComponent {
+  readonly title = input.required<string>();
+  // The node's attribution, for use in code rather than the template.
+  readonly node = injectExperienceNode();
 }
 ```
 
 ```html
-<!-- Application code -->
-<article [ctflTrack]="scope">…</article>
-<!-- Attribute route: bind each entry of the resolved attributes with [attr.name]="value" -->
+<!-- Application code: leave Fragments unwrapped so the directive applies -->
+<ctfl-experience [experience]="plan" [config]="config" [scopeWrapper]="false" />
 ```
 
 ### Svelte
 
-An action registers its element, updates the data when the input changes, and clears the element
-when it is removed.
+```svelte
+<!-- Application code: Home.svelte -->
+<script lang="ts">
+  import { ExperienceRenderer, type Config } from '@contentful/experiences-svelte';
+  import Page from './Page.svelte';
+  import Hero from './Hero.svelte';
+  import Banner from './Banner.svelte';
+  import Button from './Button.svelte';
 
-```ts
-/* Application code */
-import type { TrackingAttribution } from '@contentful/experiences-web';
-import { experiences } from './experiences';
+  let { plan } = $props();
 
-export function track(node: HTMLElement, data: TrackingAttribution) {
-  experiences.tracking.enableElement('views', node, { data });
-  return {
-    update: (next: TrackingAttribution) =>
-      experiences.tracking.enableElement('views', node, { data: next }),
-    destroy: () => experiences.tracking.clearElement('views', node),
+  const config: Config = {
+    experienceTemplates: { page: Page },
+    components: { Hero, Banner, Button },
   };
-}
+</script>
+
+<ExperienceRenderer experience={plan} {config} />
+```
+
+A component that owns the tracked element gets the node from context and applies its action. This
+is the counterpart of option 5's `trackingRef`.
+
+```svelte
+<!-- Application code: PromoCard.svelte -->
+<script lang="ts">
+  import { getExperienceNode } from '@contentful/experiences-svelte';
+
+  let { title, children } = $props();
+  const { trackingRef } = getExperienceNode();
+</script>
+
+<aside class="promo-card" use:trackingRef>
+  <h2>{title}</h2>
+  {@render children()}
+</aside>
 ```
 
 ```svelte
-<!-- Application code -->
-<article use:track={scope}>…</article>
-<!-- Attribute route: <article {...resolveExperienceTrackingAttributes(attribution)}> -->
+<!-- Application code: leave Fragments unwrapped so the action applies -->
+<ExperienceRenderer experience={plan} {config} scopeWrapper={false} />
 ```
 
 [web-tracking]: ../../packages/web/README.md#interaction-tracking
