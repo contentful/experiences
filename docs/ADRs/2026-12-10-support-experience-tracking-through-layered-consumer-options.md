@@ -88,9 +88,12 @@ several scopes.
 - **A scope is tracked through one element.** By default the plan wrapper is the Experience's
   tracked element, and the renderer wraps each Fragment's scope run in a scope wrapper, which is the
   Fragment's tracked element. Nodes inside the run carry nothing. When the renderer does not wrap a
-  scope, the top-level nodes of the scope are the tracked elements. A node in the middle of a scope
-  carries no tracking attributes, and its tracking ref does nothing, so components can apply their
-  carriers without conditions.
+  scope, each top-level node of its run is a tracked element, and all of them report the same scope
+  as one view, click, and hover series. A node nested inside a top-level node, for example in one of
+  its slots, is not top-level for that scope, so for that scope its attributes are empty and its
+  tracking ref does nothing. A node can still be top-level for another scope and carry that scope's
+  attributes. Components apply their carriers unconditionally, and the SDK decides which ones take
+  effect.
 - **Every node kind is covered the same way.** Registered components, Experience Templates, and
   nodes inside slots are all nodes with attribution. The plan wrapper supplies the lookup that
   turns keys into scopes.
@@ -136,8 +139,9 @@ tracked. Delivery is identical for all of them.
 - **Analytics without personalization.** A plan without personalization still carries attribution,
   so every option works for it. An application that wants analytics only can use any of them.
 - **Attribution must be present.** Every option except direct `track*()` calls needs the plan to
-  carry attribution. The Web SDK requests it whenever an automatic interaction type is enabled. A
-  plan supplied by the Node SDK or a free fetch function must request it explicitly.
+  carry attribution. The Web SDK requests it whenever an automatic interaction type is enabled. When
+  a plan is fetched with the Node SDK or the standalone `fetchExperience` function, the caller must
+  request the source map in that fetch with `extensions: { sourceMap: {} }`.
 - **Global disable.** While tracking is globally disabled, no tracking events are delivered,
   whichever option carries the element. The application renders the same content and surfaces no
   error. Direct `track*()` calls resolve as not accepted without throwing. Attributes, refs, and
@@ -178,27 +182,39 @@ compose the same facilities in components that the default renderer cannot expre
 the Web SDK without a framework adapter. Examples use the React adapter unless an option says
 otherwise.
 
+Every example is illustrative and renders the same plan so the options can be compared. The
+Experience's top-level node is a `page` template. Its `content` slot holds a `Hero` and a Fragment
+`promo`, which contains a `Banner`. The `Banner`'s `actions` slot holds a Fragment `cta`, which
+contains a `Button`, so `cta` nests inside `promo`. In the markup, `s0`, `s1`, and `s2` stand for the
+scope keys of the Experience, `promo`, and `cta`. Real keys are opaque, and the
+`data-ctfl-attribution` value is abbreviated.
+
 Components obtain their carriers from `useExperienceNode()`, which returns `trackingAttributes`,
 `trackingRef`, `getTrackingRef(key)`, and the node's `attribution`. The carriers are empty for a
 scope the renderer wraps. The hook accepts the same `trackViews`, `trackHovers`, `trackClicks`, and
-`clickable` overrides as the renderer. Three
-conditions decide which option fits. Each option's lists refer back to them.
+`clickable` overrides as the renderer.
 
-- **Code ownership.** Structure-sensitive code only justifies leaving the default wrappers when the
-  integrator cannot change it, for example because it is third-party or maintained by another team.
-  Code the integrator owns is better changed, which keeps option 1. Scope wrappers appear where
-  content editors place Fragments in slots, so the developer who owns the structure-sensitive code
-  does not choose where they go. A component that depends on its slot's exact children declares the
-  slot ungrouped once, instead of deciding at each use.
-- **Parent element validity.** A `div` is invalid inside parent elements such as `table`, `tbody`,
-  `ul`, `select`, or SVG, and inside phrasing-only parents.
-- **Slot semantics.** A scope wrapper groups a run of slot children into one child. A component that
-  maps, filters, or counts its slot children, such as a carousel that treats each child as a slide,
-  sees the run as one.
-- **Root shape.** Without a scope wrapper, tracking attaches to a node's roots. A component with one
-  HTML root forwards attributes and a ref to it. A component with a fragment or several roots
-  applies the same attributes to each root, or a keyed ref to each root. A text-only root cannot
-  carry either. A portal root takes a ref but no attributes.
+Four questions about the integrator's code decide which option fits. Each option's lists refer back
+to them.
+
+- **Can you change the surrounding code?** Structure-sensitive code is code that depends on the exact
+  elements around an entry. If the integrator owns it, change it and keep option 1; the default
+  wrapper is then harmless. If it is third-party or another team's, look at options 2 to 4: option 2
+  works when a wrapper of the right element satisfies that code, and options 3 and 4 add no element.
+  Content editors place Fragments in slots, so the developer who owns that code does not choose
+  where scope wrappers appear.
+- **Does the parent element accept a `div`?** A `div` is invalid inside `table`, `tbody`, `ul`,
+  `select`, SVG, and phrasing-only parents. If it is invalid there, use option 2 or options 3 and 4.
+- **Does a component depend on its exact slot children?** A scope wrapper groups a run of slot
+  children into one child. A component that maps, filters, or counts its slot children, such as a
+  carousel that treats each child as a slide, sees the run as one child. Declare the slot ungrouped
+  once in the component's registration, instead of deciding at each use, and the Fragments in it use
+  options 3 and 4.
+- **How many roots does the component render?** This matters only without a scope wrapper, where
+  tracking attaches to a node's roots. A component with one HTML root forwards attributes and a ref
+  to it. A component with a fragment or several roots applies the same attributes to each root, or a
+  keyed ref to each root. A text-only root can carry neither. A portal root takes a ref but no
+  attributes.
 
 ### 1. Default wrapper
 
@@ -211,15 +227,42 @@ component that drops its rest props are all tracked like any other. Wrappers are
 so they add no layout box.
 
 ```tsx
-<ExperienceRenderer experience={plan} config={registry} />;
+function Page({ content }: PageProps) {
+  return <main className="page">{content}</main>;
+}
 
-function Card({ title }: CardProps) {
+function Banner({ title, actions }: BannerProps) {
   return (
-    <article>
-      <h3>{title}</h3>
-    </article>
+    <aside className="banner">
+      <h2>{title}</h2>
+      {actions}
+    </aside>
   );
 }
+
+// Hero and Button are ordinary components too. None of them forwards anything.
+const config: Config = {
+  experienceTemplates: { page: Page },
+  components: { Hero, Banner, Button },
+};
+
+<ExperienceRenderer experience={plan} config={config} />;
+```
+
+```html
+<div style="display: contents" data-ctfl-attribution="{…}" data-ctfl-scopes="s0">
+  <main class="page">
+    <section class="hero">…</section>
+    <div style="display: contents" data-ctfl-scopes="s1">
+      <aside class="banner">
+        <h2>…</h2>
+        <div style="display: contents" data-ctfl-scopes="s2">
+          <button class="cta">…</button>
+        </div>
+      </aside>
+    </div>
+  </main>
+</div>
 ```
 
 Use it when:
@@ -229,77 +272,139 @@ Use it when:
 - The code around the Experience can tolerate extra `div` elements. Because wrappers are
   `display: contents`, they do not affect flex or grid layout.
 - Components render roots of any shape, and any structure-sensitive code is the integrator's to
-  change (see Code ownership).
+  change (see "Can you change the surrounding code?").
 - The wrapper has no role of its own, so it does not change the accessibility tree.
 
 Avoid it when:
 
 - Structure-sensitive code depends on the exact structure and cannot be changed. Use option 3 or 4.
 - The parent element rejects a `div`, such as `table`, `ul`, `select`, or SVG. Use option 2.
-- A component maps, filters, or counts the children of a slot (see Slot semantics). Declare the slot
-  ungrouped (option 2), or use option 3 or 4.
+- A component maps, filters, or counts the children of a slot. Declare the slot ungrouped
+  (option 2), or use option 3 or 4.
 
 ### 2. Configured wrapper
 
-Keep the wrappers but choose their element and display. The plan wrapper takes `as`,
-`displayContents`, `wrapperProps`, `clickable`, and `trackViews`, `trackHovers`, and `trackClicks`,
-which configure the Experience. Fragment wrappers take the same fields through `scopeWrapper`. `as`
-accepts any HTML element
-that can have children, or a component that forwards the wrapper's attributes, children, and ref to
-its root. A component given to `as` also receives `scopes`, the scopes the wrapper represents, so it
-can render differently per Fragment or provide its own context to the run's content.
-`displayContents={false}` keeps a wrapper's own box and semantics. A wrapper with semantics of its
-own, such as `ul`, `li`, `table`, or `button`, should be paired with `displayContents: false`,
-because `display: contents` has caused accessibility-tree bugs on semantic elements, mostly in
-Safari. The SDK does not change `displayContents` based on `as`. `clickable` marks the scope's
-content as a click target when it is not semantic.
-`wrapperProps` passes `className`, `id`, `style`, `aria-*`, and `data-*` attributes to the wrapper
-in every render state.
+Keep the wrappers and configure them. The renderer's own props configure the plan wrapper, and so
+the Experience. `scopeWrapper` takes the same fields for Fragment wrappers, as an object or as a
+function of `{ scopes, parent, slot }` that returns one.
 
-`scopeWrapper` configures Fragments. It is an object, or a function of `{ scopes, parent, slot }`
-that returns one. `scopes` are the scopes the wrapper represents, `parent` is the registration of
-the node whose slot holds the run, and `slot` is that slot's name. Returning `false` leaves the
-Fragment unwrapped, which is the no-wrapper mode of options 3 and 4. A component can also declare,
-in its registration, that one of its slots stays ungrouped. The Fragments in that slot are then
-unwrapped.
+| Field                                      | Effect                                                                                                                                                                                                                                                            |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `as`                                       | The wrapper element: any HTML element that can have children, or a component that forwards the wrapper's attributes, children, and ref to its root. A component also receives `scopes`, the scopes the wrapper represents.                                        |
+| `displayContents`                          | `false` gives the wrapper its own box and semantics. Pair it with semantic elements such as `ul`, `li`, `table`, or `button`, because `display: contents` has caused accessibility-tree bugs on them, mostly in Safari. The SDK does not change it based on `as`. |
+| `wrapperProps`                             | Passes `className`, `id`, `style`, `aria-*`, and `data-*` attributes to the wrapper in every render state.                                                                                                                                                        |
+| `clickable`                                | Marks the scope's content as a click target when it is not semantic.                                                                                                                                                                                              |
+| `trackViews`, `trackHovers`, `trackClicks` | Set to `false` to skip one interaction for the scope.                                                                                                                                                                                                             |
 
-The function is called once per Fragment run, so each Fragment can get its own configuration. It can
-key on a scope's `entityKind`, `entityId`, `entityKindId`, or `variantId`, on the parent
-registration, and on the slot name. It receives metadata, not content. Decisions that depend on a
-node's content belong in the component, which reads its scopes from `useExperienceNode()`.
+Returning `false` from `scopeWrapper` leaves the Fragment unwrapped, which is the no-wrapper mode of
+options 3 and 4. A component can also declare in its registration that a slot stays ungrouped, so
+the Fragments in it are unwrapped. The function runs once per Fragment run. It receives metadata,
+not content: a scope's `entityKind`, `entityId`, `entityKindId`, or `variantId`, the parent
+registration, and the slot name. Decisions that depend on a node's content belong in the component,
+which reads its scopes from `useExperienceNode()`.
+
+A configuration object applies to every Fragment:
 
 ```tsx
+function Page({ content }: PageProps) {
+  return <main className="page">{content}</main>;
+}
+
+function Banner({ title, actions }: BannerProps) {
+  return (
+    <aside className="banner">
+      <h2>{title}</h2>
+      {actions}
+    </aside>
+  );
+}
+
+const config: Config = {
+  experienceTemplates: { page: Page },
+  components: { Hero, Banner, Button },
+};
+
 <ExperienceRenderer
   experience={plan}
-  config={registry}
+  config={config}
+  wrapperProps={{ className: 'experience' }}
+  scopeWrapper={{
+    as: 'section',
+    displayContents: false,
+    wrapperProps: { className: 'fragment' },
+  }}
+/>;
+```
+
+```html
+<div class="experience" style="display: contents" data-ctfl-attribution="{…}" data-ctfl-scopes="s0">
+  <main class="page">
+    <section class="hero">…</section>
+    <section class="fragment" data-ctfl-scopes="s1">
+      <aside class="banner">
+        <h2>…</h2>
+        <section class="fragment" data-ctfl-scopes="s2">
+          <button class="cta">…</button>
+        </section>
+      </aside>
+    </section>
+  </main>
+</div>
+```
+
+A function configures each Fragment on its own, and a registration can leave a slot ungrouped:
+
+```tsx
+const config: Config = {
+  experienceTemplates: { page: Page },
+  components: {
+    Hero,
+    Banner,
+    Button,
+    // Carousel counts its slide children, so its `slides` slot stays ungrouped.
+    Carousel: defineComponent<CarouselProps>({
+      component: Carousel,
+      slots: { slides: { scopeWrapper: false } },
+    }),
+  },
+};
+
+<ExperienceRenderer
+  experience={plan}
+  config={config}
   scopeWrapper={({ scopes }) => {
     const fragment = scopes.find((scope) => scope.entityKind === 'ExperienceFragment');
-    if (fragment?.entityId === 'promo-banner') {
-      return { as: PromoFrame, trackClicks: false, wrapperProps: { className: 'promo' } };
-    }
-    return fragment?.variantId === 'default' ? {} : { wrapperProps: { className: 'variant' } };
+    return fragment?.entityId === 'promo'
+      ? { as: 'section', trackClicks: false, wrapperProps: { className: 'promo' } }
+      : {};
   }}
-/>
-```
-
-```tsx
-<ExperienceRenderer
-  experience={plan}
-  config={registry}
-  as="main"
-  wrapperProps={{ className: 'page' }}
-  scopeWrapper={({ slot }) =>
-    slot === 'items'
-      ? false
-      : { as: 'section', displayContents: false, wrapperProps: { className: 'block' } }
-  }
 />;
-
-const Carousel = defineComponent({
-  component: CarouselComponent,
-  slots: { slides: { scopeWrapper: false } },
-});
 ```
+
+```html
+<div style="display: contents" data-ctfl-attribution="{…}" data-ctfl-scopes="s0">
+  <main class="page">
+    <section class="hero">…</section>
+    <section
+      class="promo"
+      style="display: contents"
+      data-ctfl-scopes="s1"
+      data-ctfl-track-clicks="false"
+    >
+      <aside class="banner">
+        <h2>…</h2>
+        <div style="display: contents" data-ctfl-scopes="s2">
+          <button class="cta">…</button>
+        </div>
+      </aside>
+    </section>
+  </main>
+</div>
+```
+
+The `promo` Fragment gets its own element and ignores clicks, and the nested `cta` Fragment keeps the
+default wrapper. Fragments in the carousel's `slides` slot get no wrapper, so the carousel applies
+the carriers as in option 3 or 4.
 
 Use it when:
 
@@ -330,18 +435,46 @@ places the plan's `trackingAttributes` on an element it already renders, and com
 node's `trackingAttributes` to their roots.
 
 ```tsx
-<ExperienceRenderer experience={plan} config={registry} as={false}>
-  {(content, { trackingAttributes }) => <main {...trackingAttributes}>{content}</main>}
-</ExperienceRenderer>;
+function Page({ content }: PageProps) {
+  return <main className="page">{content}</main>;
+}
 
-function Hero({ title }: { title: string }) {
+function Banner({ title, actions }: BannerProps) {
   const { trackingAttributes } = useExperienceNode();
   return (
-    <section {...trackingAttributes}>
-      <h1>{title}</h1>
-    </section>
+    <aside className="banner" {...trackingAttributes}>
+      <h2>{title}</h2>
+      {actions}
+    </aside>
   );
 }
+
+// Button applies its `trackingAttributes` to its `button` the same way. Hero roots no
+// Fragment, so its attributes would be empty and it does not need to apply them.
+const config: Config = {
+  experienceTemplates: { page: Page },
+  components: { Hero, Banner, Button },
+};
+
+<ExperienceRenderer experience={plan} config={config} as={false}>
+  {(content, { trackingAttributes }) => (
+    <div className="shell" {...trackingAttributes}>
+      {content}
+    </div>
+  )}
+</ExperienceRenderer>;
+```
+
+```html
+<div class="shell" data-ctfl-attribution="{…}" data-ctfl-scopes="s0">
+  <main class="page">
+    <section class="hero">…</section>
+    <aside class="banner" data-ctfl-scopes="s1">
+      <h2>…</h2>
+      <button class="cta" data-ctfl-scopes="s2">…</button>
+    </aside>
+  </main>
+</div>
 ```
 
 A component with several roots spreads the same `trackingAttributes` on each root.
@@ -377,18 +510,53 @@ interaction. `clickable` counts clicks on a non-semantic element. A component wi
 applies `getTrackingRef(key)` to each root, with a distinct stable key.
 
 ```tsx
-<ExperienceRenderer experience={plan} config={registry} as={false} clickable />;
+// Page is the Experience's top-level node, so its root is the Experience's tracked element.
+function Page({ content }: PageProps) {
+  const { trackingRef } = useExperienceNode();
+  return (
+    <main className="page" ref={trackingRef}>
+      {content}
+    </main>
+  );
+}
 
-function SplitCard() {
+// Banner renders two roots, so each gets its own key.
+function Banner({ title, actions }: BannerProps) {
   const { getTrackingRef } = useExperienceNode();
   return (
     <>
-      <article ref={getTrackingRef('body')}>Body</article>
-      <aside ref={getTrackingRef('aside')}>Related content</aside>
+      <aside className="banner" ref={getTrackingRef('body')}>
+        <h2>{title}</h2>
+      </aside>
+      <div className="banner-actions" ref={getTrackingRef('actions')}>
+        {actions}
+      </div>
     </>
   );
 }
+
+// Button applies its `trackingRef` to its `button` the same way.
+const config: Config = {
+  experienceTemplates: { page: Page },
+  components: { Hero, Banner, Button },
+};
+
+<ExperienceRenderer experience={plan} config={config} as={false} clickable />;
 ```
+
+```html
+<main class="page">
+  <section class="hero">…</section>
+  <aside class="banner"><h2>…</h2></aside>
+  <div class="banner-actions">
+    <button class="cta">…</button>
+  </div>
+</main>
+```
+
+The markup carries no `data-ctfl-*` attributes. Each root is registered with `tracking.enableElement()`
+for its scope: the `main` for the Experience, the `aside` and `div` for `promo`, and the `button`
+for `cta`.
 
 Use it when:
 
@@ -419,11 +587,46 @@ registered component or a design-system component. It is the same hook that opti
 called where the element lives.
 
 ```tsx
-function Badge({ label }: { label: string }) {
-  const { trackingRef } = useExperienceNode();
-  return <span ref={trackingRef}>{label}</span>;
+// Registered with the renderer. It renders a design-system child that owns the element.
+function Banner({ title, actions }: BannerProps) {
+  return <PromoCard title={title}>{actions}</PromoCard>;
 }
+
+// Not registered. It is called inside Banner's subtree, so it calls the hook itself.
+function PromoCard({ title, children }: PromoCardProps) {
+  const { trackingRef } = useExperienceNode();
+  return (
+    <aside className="promo-card" ref={trackingRef}>
+      <h2>{title}</h2>
+      {children}
+    </aside>
+  );
+}
+
+// Button applies its `trackingRef` to its `button` the same way.
+const config: Config = {
+  experienceTemplates: { page: Page },
+  components: { Hero, Banner, Button },
+};
+
+// The renderer leaves the Fragments unwrapped, so the hook's carriers apply.
+<ExperienceRenderer experience={plan} config={config} scopeWrapper={false} />;
 ```
+
+```html
+<div style="display: contents" data-ctfl-attribution="{…}" data-ctfl-scopes="s0">
+  <main class="page">
+    <section class="hero">…</section>
+    <aside class="promo-card">
+      <h2>…</h2>
+      <button class="cta">…</button>
+    </aside>
+  </main>
+</div>
+```
+
+The plan wrapper still tracks the Experience. The `aside` and the `button` carry no attributes and
+are registered through their refs for `promo` and `cta`.
 
 The hook returns both carriers. Use `trackingRef` for a single element the component renders and
 owns. Use `trackingAttributes` when the element is server-rendered or its component forwards rest
@@ -478,14 +681,47 @@ function renderItems(items: ScopeRunItem[], config: Config): ReactNode {
       );
     }
     const resolved = resolveNodeProps(item.node, config);
+    // The host renders each slot, so slot children are grouped into runs the same way.
+    const slots = Object.fromEntries(
+      Object.entries(item.node.slots).map(([name, nodes]) => [
+        name,
+        renderItems(groupScopeRuns(nodes), config),
+      ])
+    );
     return resolved.status === 'resolved' ? (
-      <ExperienceNode key={item.node.nodeId ?? index} node={resolved} />
+      <ExperienceNode key={item.node.nodeId ?? index} node={resolved} slots={slots} />
     ) : (
       <UnknownNode key={item.node.nodeId ?? index} id={resolved.id} />
     );
   });
 }
+
+const config: Config = {
+  experienceTemplates: { page: Page },
+  components: { Hero, Banner, Button },
+};
+
+<ManagedExperience plan={plan} config={config} />;
 ```
+
+```html
+<section style="display: contents" data-ctfl-attribution="{…}" data-ctfl-scopes="s0">
+  <main class="page">
+    <section class="hero">…</section>
+    <div style="display: contents" data-ctfl-scopes="s1">
+      <aside class="banner">
+        <h2>…</h2>
+        <div style="display: contents" data-ctfl-scopes="s2">
+          <button class="cta">…</button>
+        </div>
+      </aside>
+    </div>
+  </main>
+</section>
+```
+
+The application owns the wrappers here, so it wraps each Fragment run, including the runs inside a
+node's slots, the way the renderer does in the other options.
 
 Use it when:
 
@@ -520,24 +756,39 @@ function stamp(element: HTMLElement, attributes: TrackingAttributes) {
 }
 
 stamp(planWrapperElement, resolveExperienceTrackingAttributes(plan.attribution));
-stamp(rootElement, resolveExperienceTrackingAttributes(node.attribution));
+// `banner` roots `promo`, and `button` roots `cta`, which nests inside it.
+stamp(bannerElement, resolveExperienceTrackingAttributes(banner.attribution));
+stamp(buttonElement, resolveExperienceTrackingAttributes(button.attribution));
+```
+
+```html
+<div id="experience" data-ctfl-attribution="{…}" data-ctfl-scopes="s0">
+  <main>
+    <section class="hero">…</section>
+    <aside class="banner" data-ctfl-scopes="s1">
+      <h2>…</h2>
+      <button class="cta" data-ctfl-scopes="s2">…</button>
+    </aside>
+  </main>
+</div>
 ```
 
 **Manual.** Register an element, or report an interaction without any element.
 
 ```ts
 // Element-based: no attributes needed. `data` is a scope from `plan.attribution.scopes`.
-experiences.tracking.enableElement('views', element, { data: scope });
-experiences.tracking.clearElement('views', element);
+experiences.tracking.enableElement('views', bannerElement, { data: promoScope });
+experiences.tracking.enableElement('views', buttonElement, { data: ctaScope });
+experiences.tracking.clearElement('views', bannerElement);
 
 // Element-free: the application supplies the identifiers and durations.
 await experiences.trackView({
-  entityId: scope.entityId,
-  entityKind: scope.entityKind,
+  entityId: promoScope.entityId,
+  entityKind: promoScope.entityKind,
   viewId: crypto.randomUUID(),
   viewDurationMs: 0,
 });
-await experiences.trackClick({ entityId: scope.entityId, entityKind: scope.entityKind });
+await experiences.trackClick({ entityId: ctaScope.entityId, entityKind: ctaScope.entityKind });
 ```
 
 Use it when:
