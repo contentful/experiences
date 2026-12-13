@@ -194,6 +194,11 @@ Components obtain their carriers from `useExperienceNode()`, which returns `trac
 scope the renderer wraps. The hook accepts the same `trackViews`, `trackHovers`, `trackClicks`, and
 `clickable` overrides as the renderer.
 
+`getTrackingRef(key)` takes a root key, not a scope key. The integrator chooses it, and it need not
+relate to anything in the plan. It only tells the roots of one component apart, so it must differ
+between those roots and stay the same for the same root on every render. Different components and
+component instances can reuse the same keys.
+
 Four questions about the integrator's code decide which option fits. Each option's lists refer back
 to them.
 
@@ -527,7 +532,8 @@ With `as={false}`, or `scopeWrapper` returning `false` for a scope, and no plan 
 `tracking.enableElement()` with the node's scope as `data`. It adds no data attributes and clears the
 registration on unmount. `trackViews`, `trackHovers`, and `trackClicks` set to `false` skip one
 interaction. `clickable` counts clicks on a non-semantic element. A component with several roots
-applies `getTrackingRef(key)` to each root, with a distinct stable key.
+applies `getTrackingRef(key)` to each root, with a root key of the integrator's choosing, different
+for each root of that component and stable across renders. Every root reports the node's one scope.
 
 ```tsx
 /* Application code */
