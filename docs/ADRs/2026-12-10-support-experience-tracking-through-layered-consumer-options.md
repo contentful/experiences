@@ -197,12 +197,13 @@ scope the renderer wraps. The hook accepts the same `trackViews`, `trackHovers`,
 Four questions about the integrator's code decide which option fits. Each option's lists refer back
 to them.
 
-- **Can you change the surrounding code?** Structure-sensitive code is code that depends on the exact
-  elements around an entry. If the integrator owns it, change it and keep option 1; the default
-  wrapper is then harmless. If it is third-party or another team's, look at options 2 to 4: option 2
-  works when a wrapper of the right element satisfies that code, and options 3 and 4 add no element.
-  Content editors place Fragments in slots, so the developer who owns that code does not choose
-  where scope wrappers appear.
+- **Does the application contain structure-sensitive code?** This is code that depends on the exact
+  elements around an entry, such as CSS child selectors or scripts that walk the DOM. If it does
+  and the integrator owns it, change it and keep option 1; the default wrapper is then harmless. If
+  it is third-party or another team's, look at options 2 to 4: option 2 works when a wrapper of the
+  right element satisfies that code, and options 3 and 4 add no element. Content editors place
+  Fragments in slots, so the developer who owns that code does not choose where scope wrappers
+  appear.
 - **Does the parent element accept a `div`?** A `div` is invalid inside `table`, `tbody`, `ul`,
   `select`, SVG, and phrasing-only parents. If it is invalid there, use option 2 or options 3 and 4.
 - **Does a component depend on its exact slot children?** A scope wrapper groups a run of slot
@@ -227,6 +228,10 @@ component that drops its rest props are all tracked like any other. Wrappers are
 so they add no layout box.
 
 ```tsx
+/* Application code */
+import type { Config } from '@contentful/experiences-react';
+import { ExperienceRenderer } from '@contentful/experiences-react/client';
+
 function Page({ content }: PageProps) {
   return <main className="page">{content}</main>;
 }
@@ -250,6 +255,7 @@ const config: Config = {
 ```
 
 ```html
+<!-- Rendered output -->
 <div style="display: contents" data-ctfl-attribution="{…}" data-ctfl-scopes="s0">
   <main class="page">
     <section class="hero">…</section>
@@ -272,7 +278,7 @@ Use it when:
 - The code around the Experience can tolerate extra `div` elements. Because wrappers are
   `display: contents`, they do not affect flex or grid layout.
 - Components render roots of any shape, and any structure-sensitive code is the integrator's to
-  change (see "Can you change the surrounding code?").
+  change (see "Does the application contain structure-sensitive code?").
 - The wrapper has no role of its own, so it does not change the accessibility tree.
 
 Avoid it when:
@@ -285,8 +291,7 @@ Avoid it when:
 ### 2. Configured wrapper
 
 Keep the wrappers and configure them. The renderer's own props configure the plan wrapper, and so
-the Experience. `scopeWrapper` takes the same fields for Fragment wrappers, as an object or as a
-function of `{ scopes, parent, slot }` that returns one.
+the Experience. `scopeWrapper` configures the Fragment wrappers with the same fields.
 
 | Field                                      | Effect                                                                                                                                                                                                                                                            |
 | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -295,10 +300,10 @@ function of `{ scopes, parent, slot }` that returns one.
 | `wrapperProps`                             | Passes `className`, `id`, `style`, `aria-*`, and `data-*` attributes to the wrapper in every render state.                                                                                                                                                        |
 | `clickable`                                | Marks the scope's content as a click target when it is not semantic.                                                                                                                                                                                              |
 | `trackViews`, `trackHovers`, `trackClicks` | Set to `false` to skip one interaction for the scope.                                                                                                                                                                                                             |
+| `scopeWrapper`                             | Configures Fragment wrappers with the fields above. It is an object, or a function of `{ scopes, parent, slot }` that returns one. Returning `false` leaves the Fragment unwrapped, which is the no-wrapper mode of options 3 and 4.                              |
 
-Returning `false` from `scopeWrapper` leaves the Fragment unwrapped, which is the no-wrapper mode of
-options 3 and 4. A component can also declare in its registration that a slot stays ungrouped, so
-the Fragments in it are unwrapped. The function runs once per Fragment run. It receives metadata,
+A component can also set `slots: { <name>: { scopeWrapper: false } }` in its registration, so that
+slot stays ungrouped and the Fragments in it are unwrapped. The `scopeWrapper` function runs once per Fragment run. It receives metadata,
 not content: a scope's `entityKind`, `entityId`, `entityKindId`, or `variantId`, the parent
 registration, and the slot name. Decisions that depend on a node's content belong in the component,
 which reads its scopes from `useExperienceNode()`.
@@ -306,6 +311,10 @@ which reads its scopes from `useExperienceNode()`.
 A configuration object applies to every Fragment:
 
 ```tsx
+/* Application code */
+import type { Config } from '@contentful/experiences-react';
+import { ExperienceRenderer } from '@contentful/experiences-react/client';
+
 function Page({ content }: PageProps) {
   return <main className="page">{content}</main>;
 }
@@ -337,6 +346,7 @@ const config: Config = {
 ```
 
 ```html
+<!-- Rendered output -->
 <div class="experience" style="display: contents" data-ctfl-attribution="{…}" data-ctfl-scopes="s0">
   <main class="page">
     <section class="hero">…</section>
@@ -355,6 +365,10 @@ const config: Config = {
 A function configures each Fragment on its own, and a registration can leave a slot ungrouped:
 
 ```tsx
+/* Application code */
+import { defineComponent, type Config } from '@contentful/experiences-react';
+import { ExperienceRenderer } from '@contentful/experiences-react/client';
+
 const config: Config = {
   experienceTemplates: { page: Page },
   components: {
@@ -382,6 +396,7 @@ const config: Config = {
 ```
 
 ```html
+<!-- Rendered output -->
 <div style="display: contents" data-ctfl-attribution="{…}" data-ctfl-scopes="s0">
   <main class="page">
     <section class="hero">…</section>
@@ -435,6 +450,10 @@ places the plan's `trackingAttributes` on an element it already renders, and com
 node's `trackingAttributes` to their roots.
 
 ```tsx
+/* Application code */
+import type { Config } from '@contentful/experiences-react';
+import { ExperienceRenderer, useExperienceNode } from '@contentful/experiences-react/client';
+
 function Page({ content }: PageProps) {
   return <main className="page">{content}</main>;
 }
@@ -466,6 +485,7 @@ const config: Config = {
 ```
 
 ```html
+<!-- Rendered output -->
 <div class="shell" data-ctfl-attribution="{…}" data-ctfl-scopes="s0">
   <main class="page">
     <section class="hero">…</section>
@@ -510,6 +530,10 @@ interaction. `clickable` counts clicks on a non-semantic element. A component wi
 applies `getTrackingRef(key)` to each root, with a distinct stable key.
 
 ```tsx
+/* Application code */
+import type { Config } from '@contentful/experiences-react';
+import { ExperienceRenderer, useExperienceNode } from '@contentful/experiences-react/client';
+
 // Page is the Experience's top-level node, so its root is the Experience's tracked element.
 function Page({ content }: PageProps) {
   const { trackingRef } = useExperienceNode();
@@ -545,6 +569,7 @@ const config: Config = {
 ```
 
 ```html
+<!-- Rendered output -->
 <main class="page">
   <section class="hero">…</section>
   <aside class="banner"><h2>…</h2></aside>
@@ -587,6 +612,10 @@ registered component or a design-system component. It is the same hook that opti
 called where the element lives.
 
 ```tsx
+/* Application code */
+import type { Config } from '@contentful/experiences-react';
+import { ExperienceRenderer, useExperienceNode } from '@contentful/experiences-react/client';
+
 // Registered with the renderer. It renders a design-system child that owns the element.
 function Banner({ title, actions }: BannerProps) {
   return <PromoCard title={title}>{actions}</PromoCard>;
@@ -614,6 +643,7 @@ const config: Config = {
 ```
 
 ```html
+<!-- Rendered output -->
 <div style="display: contents" data-ctfl-attribution="{…}" data-ctfl-scopes="s0">
   <main class="page">
     <section class="hero">…</section>
@@ -649,12 +679,23 @@ Avoid it when:
 ### 6. Your own `ExperienceRenderer`-style component
 
 For a host with its own container, error, and unknown-node behavior, compose the SDK's building
-blocks: `resolveNodeProps`, `ExperienceNode`, and `createExperienceNode` from the adapter's
-`custom-renderer` entry, `groupScopeRuns` from the core package to find each scope's run, and
-`resolveExperienceTrackingAttributes` for the plan wrapper and the scope wrappers. The component can
+blocks: `resolveNodeProps`, `ExperienceNode`, `createExperienceNode`, and `groupScopeRuns`, which
+finds each scope's run, from the adapter's `custom-renderer` entry, and
+`resolveExperienceTrackingAttributes` from its main entry for the plan wrapper and the scope
+wrappers. The component can
 wrap runs itself, or attach either carrier to the nodes, as in options 3 to 5.
 
 ```tsx
+/* Application code */
+import { resolveExperienceTrackingAttributes, type Config } from '@contentful/experiences-react';
+import {
+  ExperienceNode,
+  groupScopeRuns,
+  resolveNodeProps,
+  type ScopeRunItem,
+} from '@contentful/experiences-react/custom-renderer';
+import type { ReactNode } from 'react';
+
 function ManagedExperience({ plan, config }: ManagedExperienceProps) {
   return (
     <section
@@ -705,6 +746,7 @@ const config: Config = {
 ```
 
 ```html
+<!-- Rendered output -->
 <section style="display: contents" data-ctfl-attribution="{…}" data-ctfl-scopes="s0">
   <main class="page">
     <section class="hero">…</section>
@@ -748,6 +790,12 @@ scopes; automatic tracking finds them, including elements added or removed later
 attribution.
 
 ```ts
+/* Application code */
+import {
+  resolveExperienceTrackingAttributes,
+  type TrackingAttributes,
+} from '@contentful/experiences-web/tracking-attributes';
+
 // Plan attribution goes on the plan wrapper; node attribution goes on each node root.
 function stamp(element: HTMLElement, attributes: TrackingAttributes) {
   for (const [name, value] of Object.entries(attributes)) {
@@ -762,6 +810,7 @@ stamp(buttonElement, resolveExperienceTrackingAttributes(button.attribution));
 ```
 
 ```html
+<!-- Rendered output -->
 <div id="experience" data-ctfl-attribution="{…}" data-ctfl-scopes="s0">
   <main>
     <section class="hero">…</section>
@@ -773,9 +822,20 @@ stamp(buttonElement, resolveExperienceTrackingAttributes(button.attribution));
 </div>
 ```
 
-**Manual.** Register an element, or report an interaction without any element.
+**Manual.** Register an element, or report an interaction without any element. Both go through the
+SDK instance. A React application gets it from `useExperiences()`. A browser application that loads
+the UMD bundle creates it once from the `window.ContentfulExperiences` global and keeps it for the
+page's lifetime.
 
 ```ts
+/* Application code */
+// React: the instance comes from the hook.
+import { useExperiences } from '@contentful/experiences-react/client';
+const experiences = useExperiences();
+
+// Browser application with the UMD bundle: the global exposes the SDK class.
+const experiences = new window.ContentfulExperiences({ spaceId, environmentId, delivery });
+
 // Element-based: no attributes needed. `data` is a scope from `plan.attribution.scopes`.
 experiences.tracking.enableElement('views', bannerElement, { data: promoScope });
 experiences.tracking.enableElement('views', buttonElement, { data: ctaScope });
@@ -901,37 +961,60 @@ Expected differences from React:
 - Server rendering and hydration follow each framework's own model; attributes written on the server
   work the same way as in Next.js.
 
-### Angular
+Both sketches assume the application creates one SDK instance in a shared module and keeps it for
+the page's lifetime. `scope` is an entry of `plan.attribution.scopes`.
 
 ```ts
+/* Application code: experiences.ts */
+import { ContentfulExperiences } from '@contentful/experiences-web';
+
+export const experiences = new ContentfulExperiences({ spaceId, environmentId, delivery });
+```
+
+### Angular
+
+A directive registers its host element and clears it when the directive is destroyed.
+
+```ts
+/* Application code */
+import { Directive, ElementRef, effect, inject, input } from '@angular/core';
+import type { TrackingAttribution } from '@contentful/experiences-web';
+import { experiences } from './experiences';
+
 @Directive({ selector: '[ctflTrack]', standalone: true })
 export class CtflTrackDirective {
-  readonly ctflTrack = input.required<ScopeAttribution>();
+  readonly ctflTrack = input.required<TrackingAttribution>();
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  private readonly tracking = inject(ExperiencesService).tracking;
 
   constructor() {
     effect((onCleanup) => {
-      const data = this.ctflTrack();
-      this.tracking.enableElement('views', this.element, { data });
-      onCleanup(() => this.tracking.clearElement('views', this.element));
+      experiences.tracking.enableElement('views', this.element, { data: this.ctflTrack() });
+      onCleanup(() => experiences.tracking.clearElement('views', this.element));
     });
   }
 }
 ```
 
 ```html
-<article [ctflTrack]="scope()">…</article>
-<!-- Attribute route: bind each entry of attributes() with [attr.name]="value" -->
+<!-- Application code -->
+<article [ctflTrack]="scope">…</article>
+<!-- Attribute route: bind each entry of the resolved attributes with [attr.name]="value" -->
 ```
 
 ### Svelte
 
+An action registers its element, updates the data when the input changes, and clears the element
+when it is removed.
+
 ```ts
-export function track(node: HTMLElement, data: ScopeAttribution) {
+/* Application code */
+import type { TrackingAttribution } from '@contentful/experiences-web';
+import { experiences } from './experiences';
+
+export function track(node: HTMLElement, data: TrackingAttribution) {
   experiences.tracking.enableElement('views', node, { data });
   return {
-    update: (next: ScopeAttribution) =>
+    update: (next: TrackingAttribution) =>
       experiences.tracking.enableElement('views', node, { data: next }),
     destroy: () => experiences.tracking.clearElement('views', node),
   };
@@ -939,6 +1022,7 @@ export function track(node: HTMLElement, data: ScopeAttribution) {
 ```
 
 ```svelte
+<!-- Application code -->
 <article use:track={scope}>…</article>
 <!-- Attribute route: <article {...resolveExperienceTrackingAttributes(attribution)}> -->
 ```
