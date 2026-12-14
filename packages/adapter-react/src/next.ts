@@ -4,14 +4,18 @@ import { resolve } from 'node:path';
 import type { NextConfig } from 'next';
 
 import { sourceHash, type SourceEditPlan } from '../../../lib/instrumentation/source-edits.js';
-import type { InstrumentationDomTarget } from './instrumentation/compiler/external-root.js';
+import { resolveDomTargets, type DomTargets } from './instrumentation/compiler/external-root.js';
 import { planInstrumentation } from './instrumentation/compiler/plan-instrumentation.js';
 
 export interface ContentfulInstrumentationOptions {
   /** Path relative to the Next.js project directory, or an absolute path. */
   experienceConfig: string;
-  /** Optional DOM prop routes for external component roots. */
-  domTargets?: readonly InstrumentationDomTarget[];
+  /**
+   * Rules keyed by module and export. Use true for direct forwarding or false to skip.
+   * A selector runs once during configuration and returns one static property path.
+   * Optional chaining is supported.
+   */
+  domTargets?: DomTargets;
 }
 
 /** Apply Contentful's JSX instrumentation during a Next.js Webpack build. */
@@ -19,6 +23,7 @@ export function withContentfulInstrumentation(
   nextConfig: NextConfig,
   { experienceConfig, domTargets }: ContentfulInstrumentationOptions
 ): NextConfig {
+  const targets = resolveDomTargets(domTargets);
   let plans: Map<string, SourceEditPlan> | undefined;
   const loader = fileURLToPath(new URL('./next/instrumentation-loader.js', import.meta.url));
 
@@ -31,7 +36,7 @@ export function withContentfulInstrumentation(
         const result = planInstrumentation(
           resolve(context.dir, experienceConfig),
           tsconfig ? resolve(context.dir, tsconfig) : undefined,
-          domTargets
+          targets
         );
         plans = result.plans;
         for (const { from, name } of result.fallbacks) {

@@ -28,7 +28,8 @@ import {
   applySourceEdits,
   type SourceEditPlan,
 } from '../../../../../lib/instrumentation/source-edits.js';
-import type { InstrumentationDomTarget } from './external-root.js';
+import type { ContentfulInstrumentationOptions } from '../../next.js';
+import { resolveDomTargets } from './external-root.js';
 import { planInstrumentation } from './plan-instrumentation.js';
 
 it('instruments components from a workspace package registry reached through re-exports', () => {
@@ -239,7 +240,7 @@ it('leaves unresolved, shadowed, mixed and cyclic root paths untouched', () => {
 function withSources<T>(
   files: Record<string, string>,
   verify: (apply: (file: string) => string, fallbacks: ImportBinding[], plans: Set<string>) => T,
-  domTargets?: readonly InstrumentationDomTarget[]
+  domTargets?: ContentfulInstrumentationOptions['domTargets']
 ) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'experiences-roots-')));
   try {
@@ -251,7 +252,7 @@ function withSources<T>(
     const { plans, fallbacks } = planInstrumentation(
       join(root, 'experience-config.ts'),
       undefined,
-      domTargets
+      resolveDomTargets(domTargets)
     );
     return verify(
       (file) => applyPlan(join(root, file), plans.get(join(root, file))),
@@ -345,7 +346,10 @@ it('does not forward into a function binding that is reassigned', () => {
   );
 });
 
-it('renders root markers through external DOM props and a configured nested path', async () => {
+it('renders root markers through external DOM props and a typed prop selector', async () => {
+  type CardProps = {
+    slotProps?: { root?: { className?: string }; icon?: { className?: string } };
+  };
   const { config, getEvaluations } = withSources(
     {
       'experience-config.ts': `
@@ -401,11 +405,13 @@ it('renders root markers through external DOM props and a configured nested path
         getEvaluations: wrappers.getEvaluations as () => number,
       };
     },
-    [
-      { from: '@test/ui', export: 'Badge' },
-      { from: '@test/ui', export: 'Card', via: ['slotProps', 'root'] },
-      { from: '@test/ui', export: 'Tooltip', via: false },
-    ]
+    {
+      '@test/ui': {
+        Badge: true,
+        Card: (props: CardProps) => props.slotProps?.root,
+        Tooltip: false,
+      },
+    }
   );
 
   const ids = [
@@ -490,7 +496,11 @@ it('skips React controls, unsupported local branches and ambiguous nested routes
       expect(apply('Wrappers.tsx')).toBe(sources['Wrappers.tsx']);
       expect(fallbacks).toEqual([]);
     },
-    [{ from: '@test/ui', export: 'Card', via: ['slotProps', 'root'] }]
+    {
+      '@test/ui': {
+        Card: (props: { slotProps?: { root?: object } }) => props.slotProps?.root,
+      },
+    }
   );
 });
 
