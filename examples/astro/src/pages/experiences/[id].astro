@@ -4,7 +4,7 @@ import { fetchExperience, NotFoundError } from '@contentful/experiences-react';
 import ExperienceNodes from '../../exo/ExperienceNodes.astro';
 import { experienceConfig } from '../../lib/experience-config';
 
-// By Experience id. Destinations do not support preview, so this is the route for it.
+// By Experience id. This example wires preview here; the Destination routes read published content.
 const experienceId = Astro.params.id!;
 // ?preview=true fetches draft content from the Content Preview API (needs CPA_TOKEN).
 const preview = Astro.url.searchParams.get('preview') === 'true';

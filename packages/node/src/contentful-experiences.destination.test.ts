@@ -67,6 +67,22 @@ describe.each(cases)('Node Destination fetch $label', ({ method, locator, fetchI
     );
   });
 
+  it('forwards preview to the runtime', async () => {
+    const sdk = setup();
+    const fetch = spyOnRuntime(sdk);
+    const request = sdk.forRequest({ profile: { id: 'initial' }, consent: { events: true } });
+
+    await (request[method] as (options: object, resolve: { config: object }) => Promise<unknown>)(
+      { ...locator, preview: true },
+      { config: resolverConfig }
+    );
+
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      { ...locator, preview: true, personalization: { profileId: 'initial' } },
+      expect.anything()
+    );
+  });
+
   it("sends the request's profile id", async () => {
     const sdk = setup();
     const fetch = spyOnRuntime(sdk);

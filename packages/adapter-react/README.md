@@ -30,7 +30,7 @@ fetchPreviewSession(previewSessionOptions, clientOptions, resolveOptions) // Asy
 createClient(options)                       // Functional constructor matching the SDK's option shape
 ContentfulViewDeliveryClient                // Re-exported delivery client for advanced use cases
 NotFoundError                               // Thrown when the Experience ID or Destination path doesn't exist
-DestinationPreviewNotSupportedError         // Thrown when preview is requested for a Destination fetch
+DestinationPreviewNotSupportedError         // Deprecated: never thrown now that Destinations support preview; removed in the next release
 PreviewSessionFetchError                   // Thrown when fetching a Preview Session fails
 LivePreviewConnectionError                 // Reported when the live-preview connection fails
 ContentfulViewDelivery                      // Full error namespace from the delivery client
@@ -41,7 +41,7 @@ type ExperienceOptions, ByIdExperienceOptions, ByDestinationPathExperienceOption
   PreviewSessionResolveOptions, ClientOptions, ResolveOptions, CreateClientOptions
 ```
 
-Serve pages from a Destination: the URL path is the Destination path. A redirect node comes back as a value, not an error. Preview is not supported on Destinations (it throws `DestinationPreviewNotSupportedError`); use the by-id form for preview.
+Serve pages from a Destination: the URL path is the Destination path. A redirect node comes back as a value, not an error. Pass `preview: true` (with a `previewToken`) to read drafts through the Destinations preview endpoints; inline credentials read `master`, and `{ client, preview: true }` previews the environment the client was built for.
 
 ```ts
 const result = await fetchExperience(

@@ -20,7 +20,7 @@ This app walks the plan in `.astro` markup instead, so each interactive node bec
 ## What it shows
 
 - **Destination routing** with `fetchExperience` in [`src/pages/[...path].astro`](./src/pages/[...path].astro): the URL path is the Destination path, a redirect node becomes a 307, and a missing path is a 404.
-- **By Experience id** in [`src/pages/experiences/[id].astro`](./src/pages/experiences/[id].astro). `?preview=true` fetches draft content from the Content Preview API, which Destinations do not support.
+- **By Experience id** in [`src/pages/experiences/[id].astro`](./src/pages/experiences/[id].astro). `?preview=true` fetches draft content from the Content Preview API. This example wires preview on this route only; the Destination routes read published content.
 - **The walker** in [`src/exo/ExperienceNodes.astro`](./src/exo/ExperienceNodes.astro): static nodes render with `ExperienceNode`; ids in `clientComponents` render as `<ClientExperienceNode client:visible>`. Slots recurse with `Astro.self`.
 - **An interactive component**: `Card` keeps local state (save, read more), so it only works as an island.
 - **A host-inserted component**: the walker renders a `ChatWidget` island right after the hero. The host owns the walk, so it can place its own components between authored nodes.

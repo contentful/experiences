@@ -33,7 +33,7 @@ fetchDestinationSitemap(destinationOptions, clientOptions, paginationOptions?); 
 fetchPreviewSession(previewSessionOptions, clientOptions, resolveOptions); // Async; fetches and resolves a Preview Session Experience
 ```
 
-Serve pages from a Destination: the URL path is the Destination path. A redirect node comes back as a value, not an error. Preview is not supported on Destinations (it throws `DestinationPreviewNotSupportedError`); use the by-id form for preview.
+Serve pages from a Destination: the URL path is the Destination path. A redirect node comes back as a value, not an error. Pass `preview: true` (with a `previewToken`) to read drafts through the Destinations preview endpoints; inline credentials read `master`, and `{ client, preview: true }` previews the environment the client was built for.
 
 ```ts
 const result = await fetchExperience(
@@ -210,7 +210,7 @@ isCssProperty, toCssKey, CSS_PROPERTIES
 
 // From client
 createClient, fetchExperience, fetchDestinationSitemap, fetchPreviewSession, ContentfulViewDelivery,
-ContentfulViewDeliveryClient, NotFoundError, DestinationPreviewNotSupportedError, PreviewSessionFetchError,
+ContentfulViewDeliveryClient, NotFoundError, DestinationPreviewNotSupportedError /* deprecated */, PreviewSessionFetchError,
 LivePreviewConnectionError,
 DELIVERY_HOST, PREVIEW_HOST, PREVIEW_WEBSOCKET_HOST
 

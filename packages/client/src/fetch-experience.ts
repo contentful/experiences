@@ -4,8 +4,13 @@ import type { ExperienceEvent as PersonalizationEvent } from '@contentful/optimi
 import { serializePersonalization } from './personalization.js';
 import { createDebugLogger, resolveExperience } from '@contentful/experiences-sdk-core';
 import type { PortableRenderPlan, ResolverConfig } from '@contentful/experiences-sdk-core';
-import { assertDestinationPreviewSupported } from './destination-guards.js';
-import { resolveDeliveryClient, type ClientOptions } from './client-resolution.js';
+import {
+  assertDestinationEnvironment,
+  destinationApi,
+  destinationPreviewHint,
+  resolveDeliveryClient,
+  type ClientOptions,
+} from './client-resolution.js';
 import { ExperienceFetchError } from './errors.js';
 import { parameterQuery, type ExperienceParameters } from './experience-parameters.js';
 import {
@@ -54,8 +59,9 @@ export type ByIdExperienceOptions = {
 
 /**
  * Resolve an Experience by the Destination Node instead of `experienceId`.
- * The destinations delivery endpoints are space-scoped only: no `environmentId`,
- * and the generated delivery client sends no `locale`, unlike the by-id path.
+ * Delivery destinations are space-scoped only (always `master`); only preview
+ * reads an environment, via the optional `environmentId`. The generated
+ * delivery client sends no `locale`, unlike the by-id path.
  * Supplying `personalization` switches the request from the cacheable GET to
  * the POST that carries it.
  */
@@ -63,6 +69,12 @@ export type ByDestinationNodeIdExperienceOptions = {
   spaceId: string;
   destinationId: string;
   nodeId: string;
+  /**
+   * Environment to read. Defaults to `master`. Only valid with inline
+   * credentials and `preview: true`; throws with `{ client }` (the client owns
+   * its environment) or without `preview` (delivery has no environment support).
+   */
+  environmentId?: string;
   /** Profile and events used by XDA to personalize the resolved Experience. */
   personalization?: PersonalizationOptions;
 };
@@ -70,14 +82,16 @@ export type ByDestinationNodeIdExperienceOptions = {
 /**
  * Resolve an Experience by the absolute path wired up to a
  * Destination Node, instead of a node id directly. Same scoping as
- * `ByDestinationNodeIdExperienceOptions` — no `environmentId`, and no `locale`
- * from the generated client.
+ * `ByDestinationNodeIdExperienceOptions` — same optional `environmentId`
+ * (preview only), and no `locale` from the generated client.
  */
 export type ByDestinationPathExperienceOptions = {
   spaceId: string;
   destinationId: string;
   /** Absolute path to resolve. Must start with `/`. */
   path: string;
+  /** Environment to read. Same rules as `ByDestinationNodeIdExperienceOptions.environmentId`. */
+  environmentId?: string;
   /** Profile and events used by XDA to personalize the resolved Experience. */
   personalization?: PersonalizationOptions;
 };
@@ -141,17 +155,8 @@ export async function fetchExperience(
   const { config, metadata, debug } = resolveOptions;
   const log = createDebugLogger(debug, 'client');
 
-  if (!('client' in clientOptions) && 'destinationId' in experienceOptions) {
-    const { spaceId, destinationId } = experienceOptions;
-    const locator =
-      'nodeId' in experienceOptions
-        ? { nodeId: experienceOptions.nodeId }
-        : { path: experienceOptions.path };
-    assertDestinationPreviewSupported(clientOptions.preview, {
-      spaceId,
-      destinationId,
-      ...locator,
-    });
+  if ('destinationId' in experienceOptions) {
+    assertDestinationEnvironment(clientOptions, experienceOptions.environmentId, 'fetchExperience');
   }
 
   const client = resolveDeliveryClient(
@@ -167,14 +172,15 @@ export async function fetchExperience(
 
   if ('nodeId' in experienceOptions) {
     const { spaceId, destinationId, nodeId, personalization } = experienceOptions;
+    const destination = destinationApi(client, clientOptions.preview);
     // Serialize before the request so invalid input is a TypeError, as on the by-id path.
     const extensions = destinationExtensions(personalization);
     return fetchByDestination(
-      { spaceId, destinationId, locator: nodeId },
+      { spaceId, destinationId, locator: nodeId, preview: clientOptions.preview },
       () =>
         extensions === undefined
-          ? client.destination.resolveByNodeId(destinationId, nodeId)
-          : client.destination.resolveByNodeIdWithOverrides(destinationId, nodeId, {
+          ? destination.resolveByNodeId(destinationId, nodeId)
+          : destination.resolveByNodeIdWithOverrides(destinationId, nodeId, {
               extensions,
             }),
       log,
@@ -184,13 +190,14 @@ export async function fetchExperience(
 
   if ('path' in experienceOptions) {
     const { spaceId, destinationId, path, personalization } = experienceOptions;
+    const destination = destinationApi(client, clientOptions.preview);
     const extensions = destinationExtensions(personalization);
     return fetchByDestination(
-      { spaceId, destinationId, locator: path },
+      { spaceId, destinationId, locator: path, preview: clientOptions.preview },
       () =>
         extensions === undefined
-          ? client.destination.resolveByPath(destinationId, { path })
-          : client.destination.resolveByPathWithOverrides(destinationId, {
+          ? destination.resolveByPath(destinationId, { path })
+          : destination.resolveByPathWithOverrides(destinationId, {
               path,
               extensions,
             }),
@@ -286,7 +293,7 @@ async function fetchByExperienceId(
  * branches (by node id, by path).
  */
 async function fetchByDestination(
-  identity: { spaceId: string; destinationId: string; locator: string },
+  identity: { spaceId: string; destinationId: string; locator: string; preview?: boolean },
   resolve: () => Promise<ContentfulViewDelivery.DestinationExperienceResolutionResponse>,
   log: ReturnType<typeof createDebugLogger>,
   resolveOptions: {
@@ -295,7 +302,7 @@ async function fetchByDestination(
     debug: boolean | undefined;
   }
 ): Promise<PortableRenderPlan | DestinationRedirectResult> {
-  const { spaceId, destinationId, locator } = identity;
+  const { spaceId, destinationId, locator, preview } = identity;
   const { config, metadata, debug } = resolveOptions;
 
   log.log('resolving destination experience', { spaceId, destinationId, locator });
@@ -311,7 +318,7 @@ async function fetchByDestination(
     throw new ExperienceFetchError(
       `Failed to resolve Destination "${destinationId}" at "${locator}" (space "${spaceId}"): ` +
         `${reason}. Check network connectivity, the access token, and that the space/` +
-        `destination/node-or-path values are correct.`,
+        `destination/node-or-path values are correct.${destinationPreviewHint(preview)}`,
       { spaceId, experienceId: locator, cause: err }
     );
   }

@@ -327,6 +327,76 @@ describe('ContentfulExperiences', () => {
     ).toThrow('fetchExperience()');
   });
 
+  it('uses the preview client for preview destination fetches and leaves the options otherwise unchanged', async () => {
+    mockCreateRuntimeDeliveryClient.mockClear();
+    const delivery = { id: 'delivery' } as never;
+    const preview = { id: 'preview' } as never;
+    mockCreateRuntimeDeliveryClient.mockReturnValueOnce(delivery).mockReturnValueOnce(preview);
+    const runtime = createRuntime({
+      spaceId: 'space',
+      environmentId: 'env',
+      delivery: { accessToken: 'delivery' },
+      preview: { accessToken: 'preview' },
+      eventBuilder: { channel: 'server' },
+    });
+    const personalization = { profileId: 'profile-1' };
+
+    await runtime.fetchByDestinationNode(
+      { destinationId: 'dest', nodeId: 'node', personalization, preview: true },
+      { config: { components: {} } }
+    );
+    expect(mockFetchExperience).toHaveBeenLastCalledWith(
+      { spaceId: 'space', destinationId: 'dest', nodeId: 'node', personalization },
+      { client: preview, preview: true },
+      expect.anything()
+    );
+
+    await runtime.fetchByDestinationPath(
+      { destinationId: 'dest', path: '/page', preview: true },
+      { config: { components: {} } }
+    );
+    expect(mockFetchExperience).toHaveBeenLastCalledWith(
+      expect.objectContaining({ destinationId: 'dest', path: '/page' }),
+      { client: preview, preview: true },
+      expect.anything()
+    );
+
+    // `preview: false` and an omitted flag both stay on the delivery client.
+    await runtime.fetchByDestinationPath(
+      { destinationId: 'dest', path: '/page', preview: false },
+      { config: { components: {} } }
+    );
+    expect(mockFetchExperience).toHaveBeenLastCalledWith(
+      expect.objectContaining({ destinationId: 'dest', path: '/page' }),
+      { client: delivery },
+      expect.anything()
+    );
+  });
+
+  it('throws for preview destination fetches when the runtime has no preview client', () => {
+    const runtime = createRuntime({
+      spaceId: 'space',
+      environmentId: 'env',
+      delivery: { accessToken: 'delivery' },
+      eventBuilder: { channel: 'server' },
+    });
+    mockFetchExperience.mockClear();
+
+    expect(() =>
+      runtime.fetchByDestinationNode(
+        { destinationId: 'dest', nodeId: 'node', preview: true },
+        { config: { components: {} } }
+      )
+    ).toThrow('fetchByDestinationNode() called with preview: true');
+    expect(() =>
+      runtime.fetchByDestinationPath(
+        { destinationId: 'dest', path: '/page', preview: true },
+        { config: { components: {} } }
+      )
+    ).toThrow('fetchByDestinationPath() called with preview: true');
+    expect(mockFetchExperience).not.toHaveBeenCalled();
+  });
+
   it('preserves an explicit generated-client environment for preview clients', () => {
     mockCreateRuntimeDeliveryClient.mockClear();
 
