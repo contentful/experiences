@@ -86,9 +86,12 @@ export function planInstrumentation(
         }
         const dependency = analyze(target);
         if (!dependency) return;
-        return dependency.manual ? 'manual' : dependency.insertions.length ? target : false;
+        if (dependency.manual) return 'manual';
+        return dependency.insertions.length
+          ? { component: target, props: dependency.props }
+          : false;
       },
-      (name) => graph.bindingAt(name),
+      graph,
       domTargets
     );
     visiting.delete(component);

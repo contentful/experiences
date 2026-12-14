@@ -5,6 +5,7 @@ import {
   propertyName,
   unwrap,
   type ImportBinding,
+  type SourceGraph,
 } from '../../../../../lib/instrumentation/source-graph.js';
 import { INSTRUMENTATION_PROP } from '../manifest.js';
 import {
@@ -220,16 +221,20 @@ interface AutomaticPlacement {
 
 type Placement = AutomaticPlacement | { manual: true };
 
+type LocalRoot = { component: JsxComponent; props: readonly string[] };
+
 export function componentPlacement(
   component: JsxComponent,
   resolveRoot: (
     tag: ts.Identifier
-  ) => JsxComponent | ImportBinding | 'manual' | 'styled' | false | undefined,
-  bindingAt: (name: ts.Identifier) => ts.Declaration | undefined,
+  ) => LocalRoot | ImportBinding | 'manual' | 'styled' | false | undefined,
+  graph: SourceGraph,
   domTargets: readonly InstrumentationDomTarget[]
 ): Placement | undefined {
   if (!component.body) return;
-  if (usesInspectionProp(component.body, component.parameters[0], bindingAt)) {
+  if (
+    usesInspectionProp(component.body, component.parameters[0], (name) => graph.bindingAt(name))
+  ) {
     return { manual: true };
   }
   if (!/\.[jt]sx$/.test(component.getSourceFile().fileName)) return;
@@ -242,14 +247,20 @@ export function componentPlacement(
   const fallbacks: ImportBinding[] = [];
   let mergeHelper: string | undefined;
 
+  function directProp(value: ts.Expression): string | undefined {
+    const expression = unwrap(value);
+    if (!ts.isIdentifier(expression)) return;
+    const declaration = graph.bindingAt(expression);
+    if (!declaration || !names.has(declaration) || !graph.hasStableBinding(declaration)) return;
+    return names.get(declaration);
+  }
+
   function visitNative({ jsx, opening }: Element) {
     if (!ts.isJsxElement(jsx)) return;
     const usedProps = new Set<string>();
     for (const child of jsx.children) {
       if (ts.isJsxExpression(child) && child.expression) {
-        const expression = unwrap(child.expression);
-        const declaration = ts.isIdentifier(expression) && bindingAt(expression);
-        const name = declaration && names.get(declaration);
+        const name = directProp(child.expression);
         if (name) usedProps.add(name);
       }
     }
@@ -267,6 +278,34 @@ export function componentPlacement(
       const nested = element(child);
       if (nested && isNative(nested.opening.tagName)) visitNative(nested);
     }
+  }
+
+  function forwardedMarkers({ jsx, opening }: Element, childProps: readonly string[]): string {
+    const entries: string[] = [];
+    for (const childProp of childProps) {
+      if (childProp === 'key' || childProp === 'ref') continue;
+      if (childProp === 'children' && ts.isJsxElement(jsx) && jsx.children.length) continue;
+      const attributes = opening.attributes.properties.filter(
+        (attribute): attribute is ts.JsxAttribute =>
+          ts.isJsxAttribute(attribute) && propertyName(attribute.name) === childProp
+      );
+      if (attributes.length !== 1) continue;
+      const value = attributes[0]?.initializer;
+      if (!value || !ts.isJsxExpression(value) || !value.expression) continue;
+      const parentProp = directProp(value.expression);
+      if (!parentProp) continue;
+      props.add(parentProp);
+      entries.push(
+        '[' +
+          JSON.stringify(childProp) +
+          ']: ' +
+          local +
+          '.props?.[' +
+          JSON.stringify(parentProp) +
+          ']'
+      );
+    }
+    return entries.length ? ', props: { ' + entries.join(', ') + ' }' : '';
   }
 
   for (const value of returnedExpressions(component.body).flatMap(returnedValues)) {
@@ -312,11 +351,18 @@ export function componentPlacement(
       continue;
     const spread = attributes.some(ts.isJsxSpreadAttribute);
     if (target === 'manual' && spread) continue;
-    if (target !== 'manual') dependencies.add(target);
+    if (target !== 'manual') dependencies.add(target.component);
 
-    // The shell borrows the outer node's root markers. Field placement stays
-    // local to the node receiving the SDK's full payload.
-    const forward = INSTRUMENTATION_PROP + '={' + local + '?.root && { root: ' + local + '.root }}';
+    const markers = target !== 'manual' && !spread ? forwardedMarkers(root, target.props) : '';
+    const forward =
+      INSTRUMENTATION_PROP +
+      '={' +
+      local +
+      '?.root && { root: ' +
+      local +
+      '.root' +
+      markers +
+      ' }}';
     const first = attributes[0];
     insertions.push(
       spread && first ? [first.getStart(), forward + ' '] : [opening.attributes.end, ' ' + forward]

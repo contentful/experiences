@@ -84,13 +84,17 @@ function readModule(source: ts.SourceFile) {
   return { values, exported, imports };
 }
 
-function assignedNames(source: ts.SourceFile): Set<string> {
-  const names = new Set<string>();
+function assignmentsByName(source: ts.SourceFile): Map<string, ts.Identifier[]> {
+  const names = new Map<string, ts.Identifier[]>();
   function target(node: ts.Node) {
     if (ts.isIdentifier(node)) {
-      names.add(node.text);
+      const identifiers = names.get(node.text);
+      if (identifiers) identifiers.push(node);
+      else names.set(node.text, [node]);
     } else if (ts.isPropertyAssignment(node)) {
       target(node.initializer);
+    } else if (ts.isBindingElement(node)) {
+      target(node.name);
     } else if (ts.isBinaryExpression(node)) {
       target(node.left);
     } else if (!ts.isPropertyAccessExpression(node) && !ts.isElementAccessExpression(node)) {
@@ -110,11 +114,19 @@ function assignedNames(source: ts.SourceFile): Set<string> {
         node.operator === ts.SyntaxKind.MinusMinusToken)
     ) {
       target(node.operand);
+    } else if (ts.isForOfStatement(node) || ts.isForInStatement(node)) {
+      const { initializer } = node;
+      if (!ts.isVariableDeclarationList(initializer)) target(initializer);
+      else if (!(initializer.flags & ts.NodeFlags.BlockScoped)) {
+        for (const { name } of initializer.declarations) target(name);
+      }
     } else if (
-      (ts.isForOfStatement(node) || ts.isForInStatement(node)) &&
-      !ts.isVariableDeclarationList(node.initializer)
+      ts.isVariableDeclaration(node) &&
+      node.initializer &&
+      ts.isVariableDeclarationList(node.parent) &&
+      !(node.parent.flags & ts.NodeFlags.BlockScoped)
     ) {
-      target(node.initializer);
+      target(node.name);
     }
     ts.forEachChild(node, visit);
   }
@@ -126,7 +138,7 @@ export class SourceGraph {
   readonly #options: ts.CompilerOptions;
   readonly #modules = new Map<ts.SourceFile, ReturnType<typeof readModule>>();
   readonly #checkers = new Map<ts.SourceFile, ts.TypeChecker>();
-  readonly #assignments = new Map<ts.SourceFile, Set<string>>();
+  readonly #assignments = new Map<ts.SourceFile, ReturnType<typeof assignmentsByName>>();
   readonly #sources = new Map<string, ts.SourceFile>();
   readonly #resolutionCache: ts.ModuleResolutionCache;
 
@@ -176,18 +188,26 @@ export class SourceGraph {
       checker = ts.createProgram([source.fileName], options, host).getTypeChecker();
       this.#checkers.set(source, checker);
     }
-    return checker.getSymbolAtLocation(name)?.declarations?.[0];
+    const symbol =
+      ts.isShorthandPropertyAssignment(name.parent) && name === name.parent.name
+        ? checker.getShorthandAssignmentValueSymbol(name.parent)
+        : checker.getSymbolAtLocation(name);
+    return symbol?.declarations?.[0];
   }
 
-  hasStableBinding(component: ts.Node): boolean {
-    if (!ts.isFunctionDeclaration(component) || !component.name) return true;
-    const source = component.getSourceFile();
+  hasStableBinding(node: ts.Node): boolean {
+    if (!ts.isFunctionDeclaration(node) && !ts.isBindingElement(node)) return true;
+    const { name } = node;
+    if (!name || !ts.isIdentifier(name)) return true;
+    const source = node.getSourceFile();
     let assignments = this.#assignments.get(source);
     if (!assignments) {
-      assignments = assignedNames(source);
+      assignments = assignmentsByName(source);
       this.#assignments.set(source, assignments);
     }
-    return !assignments.has(component.name.text);
+    const assigned = assignments.get(name.text);
+    if (!assigned) return true;
+    return ts.isBindingElement(node) && assigned.every((target) => this.bindingAt(target) !== node);
   }
 
   moduleValue(name: ts.Identifier): ResolvedValue | undefined {

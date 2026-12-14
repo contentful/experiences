@@ -200,6 +200,130 @@ it('renders borrowed and standalone root markers through the same local componen
   expect(html).toContain('<section>Outside</section>');
 });
 
+it('preserves the owning instance and prop names through automatic local roots', async () => {
+  const { config, Box } = withSources(
+    {
+      'experience-config.ts': `
+        import { Box, Panel, Relay, Derived, Shadowed, Reassigned, Destructured, Redeclared, RewrittenByChild, Spread } from './Components';
+        export const experienceConfig = { components: { Box, Panel, Relay, Derived, Shadowed, Reassigned, Destructured, Redeclared, RewrittenByChild, Spread } };
+      `,
+      'Components.tsx': `
+        export const Box = ({ title, actions }) => <section><h2>{title}</h2><nav>{actions}</nav></section>;
+        export const Panel = ({ heading: label, controls }) => <Box title={label} actions={controls} />;
+        export const Relay = ({ title }) => <Panel heading={title} />;
+        export const Derived = ({ heading }) => <Box title={heading.toUpperCase()} />;
+        export function Shadowed({ heading }) {
+          if (heading) {
+            const heading = 'Shadow';
+            return <Box title={heading} />;
+          }
+          return null;
+        }
+        export function Reassigned({ edited }) {
+          edited = 'Edited';
+          return <Box title={edited} />;
+        }
+        export function Destructured({ heading }) {
+          ({ heading } = { heading: 'Destructured' });
+          return <Box title={heading} />;
+        }
+        export function Redeclared({ heading }) {
+          var heading = 'Redeclared';
+          return <Box title={heading} />;
+        }
+        function RewritingChild({ title }) {
+          title = 'Rewritten by child';
+          return <section><h2>{title}</h2></section>;
+        }
+        export const RewrittenByChild = ({ heading }) => <RewritingChild title={heading} />;
+        export const Spread = ({ heading, options = {} }) => <Box title={heading} {...options} />;
+      `,
+    },
+    (apply) => {
+      const components = evaluateFixture(apply('Components.tsx'), {});
+      return {
+        config: evaluateFixture(apply('experience-config.ts'), { './Components': components })
+          .experienceConfig as Config,
+        Box: components.Box as ComponentType<{ title: string }>,
+      };
+    }
+  );
+  const ref = (id: string) => ({
+    sys: {
+      type: 'ResourceLink',
+      linkType: 'Contentful:Component',
+      urn: 'urn/components/' + id,
+    } as const,
+  });
+  const payload = {
+    nodes: [
+      {
+        id: 'panel',
+        component: ref('Panel'),
+        contentProperties: { heading: 'Panel' },
+        slots: { controls: [] },
+      },
+      { id: 'box', component: ref('Box'), contentProperties: { title: 'Box' } },
+      { id: 'relay', component: ref('Relay'), contentProperties: { title: 'Relay' } },
+      { id: 'derived', component: ref('Derived'), contentProperties: { heading: 'Derived' } },
+      { id: 'shadowed', component: ref('Shadowed'), contentProperties: { heading: 'Authored' } },
+      { id: 'reassigned', component: ref('Reassigned'), contentProperties: { edited: 'Authored' } },
+      {
+        id: 'destructured',
+        component: ref('Destructured'),
+        contentProperties: { heading: 'Authored' },
+      },
+      {
+        id: 'redeclared',
+        component: ref('Redeclared'),
+        contentProperties: { heading: 'Authored' },
+      },
+      {
+        id: 'rewritten',
+        component: ref('RewrittenByChild'),
+        contentProperties: { heading: 'Authored' },
+      },
+      { id: 'spread', component: ref('Spread'), contentProperties: { heading: 'Spread' } },
+      { id: 'unmapped', component: ref('Panel'), contentProperties: { heading: 'Unmapped' } },
+    ],
+  };
+  const plan = await resolveExperience(payload, config, {
+    sourceMap: {
+      ...minimalSourceMap(),
+      nodes: Object.fromEntries(payload.nodes.slice(0, -1).map(({ id }) => [id, {}])),
+    },
+  });
+  const html = renderToStaticMarkup(
+    createElement(
+      'main',
+      null,
+      createElement(ServerExperienceRenderer, { experience: plan, config }),
+      createElement(Box, { title: 'Outside' })
+    )
+  );
+
+  expect(html).toContain(
+    '<section data-contentful-node-id="panel"><h2 data-contentful-content-property="heading">Panel</h2><nav data-contentful-slot="controls"></nav></section>'
+  );
+  expect(html).toContain(
+    '<section data-contentful-node-id="box"><h2 data-contentful-content-property="title">Box</h2>'
+  );
+  expect(html).toContain(
+    '<section data-contentful-node-id="relay"><h2 data-contentful-content-property="title">Relay</h2>'
+  );
+  expect(html).toContain('<section data-contentful-node-id="derived"><h2>DERIVED</h2>');
+  expect(html).toContain('<section data-contentful-node-id="shadowed"><h2>Shadow</h2>');
+  expect(html).toContain('<section data-contentful-node-id="reassigned"><h2>Edited</h2>');
+  expect(html).toContain('<section data-contentful-node-id="destructured"><h2>Destructured</h2>');
+  expect(html).toContain('<section data-contentful-node-id="redeclared"><h2>Redeclared</h2>');
+  expect(html).toContain(
+    '<section data-contentful-node-id="rewritten"><h2>Rewritten by child</h2>'
+  );
+  expect(html).toContain('<section data-contentful-node-id="spread"><h2>Spread</h2>');
+  expect(html).toContain('<section><h2>Unmapped</h2>');
+  expect(html).toContain('<section><h2>Outside</h2>');
+});
+
 function evaluateFixture(source: string, imports: Record<string, unknown>) {
   const { outputText } = ts.transpileModule(source, {
     fileName: 'fixture.tsx',
