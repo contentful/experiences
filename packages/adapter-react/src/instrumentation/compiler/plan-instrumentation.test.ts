@@ -348,6 +348,79 @@ it('does not forward into a function binding that is reassigned', () => {
   );
 });
 
+it('forwards only root markers to styled intrinsic roots from known factories', () => {
+  const definitions = `
+    import { styled as muiStyled } from '@mui/material/styles';
+    export const MuiBox = muiStyled('main', { shouldForwardProp: (name) => name !== 'variant' })({});
+  `;
+  const unsupported = `
+    import styled from '@emotion/styled';
+    const make = () => () => null;
+    const Local = make('div')({});
+    const Builder = styled('div');
+    const Wrapped = styled(Local)({});
+    const createShadow = () => {
+      const styled = make;
+      return styled('div')({});
+    };
+    const Dynamic = createShadow();
+    const Known = styled('div')({});
+    export const Unknown = () => <Local />;
+    export const BuilderOnly = () => <Builder />;
+    export const NonIntrinsic = () => <Wrapped />;
+    export const Shadowed = ({ Known }) => <Known />;
+    export const DynamicRoot = () => <Dynamic />;
+    export const Polymorphic = ({ as }) => <Known as={as} />;
+    export const OpaqueSpread = ({ props }) => <Known {...props} />;
+  `;
+  withSources(
+    {
+      'experience-config.ts': `
+        import { SameFile, Imported, Template } from './Wrappers';
+        import { Unknown, BuilderOnly, NonIntrinsic, Shadowed, DynamicRoot, Polymorphic, OpaqueSpread } from './Unsupported';
+        import { MuiBox } from './Definitions';
+        export const experienceConfig = { components: {
+          SameFile, Imported, Template, Unknown, BuilderOnly, NonIntrinsic, Shadowed, DynamicRoot, Polymorphic, OpaqueSpread,
+          direct: MuiBox,
+        } };
+      `,
+      'Wrappers.tsx': `
+        import emotionStyled from '@emotion/styled';
+        import { styled as sc } from 'styled-components';
+        import { BoxAlias as ImportedBox } from './barrel';
+        const styledAlias = emotionStyled;
+        const Box = styledAlias('div')({});
+        const Panel = sc.section.withConfig({ shouldForwardProp: () => true })\`display: block;\`;
+        export const SameFile = ({ title, actions }) => <Box><h2>{title}</h2>{actions}</Box>;
+        export const Imported = ({ title }) => <ImportedBox>{title}</ImportedBox>;
+        export const Template = ({ title }) => <Panel as="nav">{title}</Panel>;
+      `,
+      'Definitions.tsx': definitions,
+      'Unsupported.tsx': unsupported,
+      'barrel.ts': "export { MuiBox as BoxAlias } from './Definitions';",
+      'node_modules/@emotion/styled/index.js': 'export default () => () => null;',
+      'node_modules/styled-components/index.js': 'export const styled = () => null;',
+      'node_modules/@mui/material/styles/index.js': 'export const styled = () => () => null;',
+    },
+    (apply, fallbacks) => {
+      const source = apply('Wrappers.tsx');
+      expect(source).toContain(
+        '<Box {...contentfulHtmlAttributes?.root}><h2>{title}</h2>{actions}</Box>'
+      );
+      expect(source).toContain(
+        '<ImportedBox {...contentfulHtmlAttributes?.root}>{title}</ImportedBox>'
+      );
+      expect(source).toContain(
+        '<Panel as="nav" {...contentfulHtmlAttributes?.root}>{title}</Panel>'
+      );
+      expect(apply('Definitions.tsx')).toBe(definitions);
+      expect(apply('Unsupported.tsx')).toBe(unsupported);
+      expect(apply('experience-config.ts')).not.toContain('"id":"direct"');
+      expect(fallbacks).toEqual([]);
+    }
+  );
+});
+
 it('renders root markers through external DOM props and a typed prop selector', async () => {
   type CardProps = {
     slotProps?: { root?: { className?: string }; icon?: { className?: string } };

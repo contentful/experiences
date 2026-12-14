@@ -14,6 +14,7 @@ import {
 import { INSTRUMENTATION, type InstrumentationManifest } from '../manifest.js';
 import { componentPlacement, isFunction, type JsxComponent } from './component-placement.js';
 import { mergeHelperDeclaration, type InstrumentationDomTarget } from './external-root.js';
+import { isStyledRoot } from './styled-root.js';
 
 function property(object: ts.ObjectLiteralExpression, name: string): ts.Expression | undefined {
   for (const member of object.properties) {
@@ -77,7 +78,7 @@ export function planInstrumentation(
       (tag) => {
         const target = graph.moduleValue(tag);
         if (!target || 'from' in target) return target;
-        if (!isFunction(target)) return;
+        if (!isFunction(target)) return isStyledRoot(target, graph) ? 'styled' : undefined;
         const dependency = analyze(target);
         if (!dependency) return;
         return dependency.manual ? 'manual' : dependency.insertions.length ? target : false;

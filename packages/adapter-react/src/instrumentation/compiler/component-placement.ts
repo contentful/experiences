@@ -12,6 +12,7 @@ import {
   mergeHelperName,
   type InstrumentationDomTarget,
 } from './external-root.js';
+import { hasStaticStyledTarget } from './styled-root.js';
 
 export type JsxComponent = ts.ArrowFunction | ts.FunctionDeclaration | ts.FunctionExpression;
 
@@ -221,7 +222,9 @@ type Placement = AutomaticPlacement | { manual: true };
 
 export function componentPlacement(
   component: JsxComponent,
-  resolveRoot: (tag: ts.Identifier) => JsxComponent | ImportBinding | 'manual' | false | undefined,
+  resolveRoot: (
+    tag: ts.Identifier
+  ) => JsxComponent | ImportBinding | 'manual' | 'styled' | false | undefined,
   bindingAt: (name: ts.Identifier) => ts.Declaration | undefined,
   domTargets: readonly InstrumentationDomTarget[]
 ): Placement | undefined {
@@ -281,6 +284,11 @@ export function componentPlacement(
     const target = resolveRoot(opening.tagName);
     if (target === false) continue;
     if (!target) return;
+    if (target === 'styled') {
+      if (!hasStaticStyledTarget(opening.attributes)) return;
+      insertions.push([opening.attributes.end, ' {...' + local + '?.root}']);
+      continue;
+    }
     if (target !== 'manual' && 'from' in target) {
       const external = externalRootPlacement(
         opening,
