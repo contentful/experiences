@@ -242,7 +242,10 @@ it('leaves unresolved, shadowed, mixed and cyclic root paths untouched', () => {
 function withSources<T>(
   files: Record<string, string>,
   verify: (apply: (file: string) => string, fallbacks: ImportBinding[], plans: Set<string>) => T,
-  domTargets?: ContentfulInstrumentationOptions['domTargets']
+  {
+    domTargets,
+    styledFactories,
+  }: Pick<ContentfulInstrumentationOptions, 'domTargets' | 'styledFactories'> = {}
 ) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'experiences-roots-')));
   try {
@@ -254,7 +257,8 @@ function withSources<T>(
     const { plans, fallbacks } = planInstrumentation(
       join(root, 'experience-config.ts'),
       undefined,
-      resolveDomTargets(domTargets)
+      resolveDomTargets(domTargets),
+      styledFactories
     );
     return verify(
       (file) => applyPlan(join(root, file), plans.get(join(root, file))),
@@ -348,7 +352,7 @@ it('does not forward into a function binding that is reassigned', () => {
   );
 });
 
-it('forwards only root markers to styled intrinsic roots from known factories', () => {
+it('forwards only root markers to styled intrinsic roots from configured factories', () => {
   const definitions = `
     import { styled as muiStyled } from '@mui/material/styles';
     export const MuiBox = muiStyled('main', { shouldForwardProp: (name) => name !== 'variant' })({});
@@ -417,7 +421,48 @@ it('forwards only root markers to styled intrinsic roots from known factories', 
       expect(apply('Unsupported.tsx')).toBe(unsupported);
       expect(apply('experience-config.ts')).not.toContain('"id":"direct"');
       expect(fallbacks).toEqual([]);
+    },
+    {
+      styledFactories: {
+        '@emotion/styled': ['default'],
+        '@mui/material/styles': ['styled'],
+        'styled-components': ['styled'],
+      },
     }
+  );
+});
+
+it('uses only configured bare module and export names to identify styled factories', () => {
+  const wrappers = `
+    import { makeSurface, otherFactory } from '@test/surfaces';
+    import styled from '@emotion/styled';
+    const Surface = makeSurface('div')({});
+    const Other = otherFactory('div')({});
+    const Legacy = styled('div')({});
+    export const Configured = () => <Surface />;
+    export const OtherExport = () => <Other />;
+    export const LegacyDefault = () => <Legacy />;
+  `;
+  const files = {
+    'experience-config.ts': `
+      import { Configured, OtherExport, LegacyDefault } from './Wrappers';
+      export const experienceConfig = { components: { Configured, OtherExport, LegacyDefault } };
+    `,
+    'Wrappers.tsx': wrappers,
+    'node_modules/@test/surfaces/index.js':
+      'export const makeSurface = () => () => null; export const otherFactory = makeSurface;',
+    'node_modules/@emotion/styled/index.js': 'export default () => () => null;',
+  };
+  withSources(files, (apply) => expect(apply('Wrappers.tsx')).toBe(wrappers));
+  withSources(
+    files,
+    (apply) => {
+      const source = apply('Wrappers.tsx');
+      expect(source).toContain('<Surface {...contentfulHtmlAttributes?.root} />');
+      expect(source).toContain('() => <Other />');
+      expect(source).toContain('() => <Legacy />');
+    },
+    { styledFactories: { '@test/surfaces': ['makeSurface'] } }
   );
 });
 
@@ -494,10 +539,12 @@ it('renders root markers through external DOM props and a typed prop selector', 
       };
     },
     {
-      '@test/ui': {
-        Badge: true,
-        Card: (props: CardProps) => props.slotProps?.root,
-        Tooltip: false,
+      domTargets: {
+        '@test/ui': {
+          Badge: true,
+          Card: (props: CardProps) => props.slotProps?.root,
+          Tooltip: false,
+        },
       },
     }
   );
@@ -585,8 +632,10 @@ it('skips React controls, unsupported local branches and ambiguous nested routes
       expect(fallbacks).toEqual([]);
     },
     {
-      '@test/ui': {
-        Card: (props: { slotProps?: { root?: object } }) => props.slotProps?.root,
+      domTargets: {
+        '@test/ui': {
+          Card: (props: { slotProps?: { root?: object } }) => props.slotProps?.root,
+        },
       },
     }
   );

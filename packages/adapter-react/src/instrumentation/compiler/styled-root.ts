@@ -2,6 +2,8 @@ import ts from 'typescript';
 
 import { unwrap, type SourceGraph } from '../../../../../lib/instrumentation/source-graph.js';
 
+export type StyledFactories = Readonly<Record<string, readonly string[]>>;
+
 function isIntrinsicName(name: string): boolean {
   return /^[a-z][A-Za-z0-9-]*$/.test(name);
 }
@@ -17,7 +19,11 @@ export function hasStaticStyledTarget(attributes: ts.JsxAttributes): boolean {
   });
 }
 
-export function isStyledRoot(value: ts.Expression, graph: SourceGraph): boolean {
+export function isStyledRoot(
+  value: ts.Expression,
+  graph: SourceGraph,
+  styledFactories: StyledFactories
+): boolean {
   const styles = ts.isTaggedTemplateExpression(value)
     ? value.tag
     : ts.isCallExpression(value) && !value.questionDotToken
@@ -46,27 +52,20 @@ export function isStyledRoot(value: ts.Expression, graph: SourceGraph): boolean 
   const factory = unwrap(builder.expression);
   if (!ts.isIdentifier(factory)) return false;
   const binding = graph.moduleValue(factory);
-  if (!binding || !('from' in binding)) return false;
-
-  const emotion = binding.from === '@emotion/styled' && binding.name === 'default';
-  const styledComponents =
-    binding.from === 'styled-components' &&
-    (binding.name === 'default' || binding.name === 'styled');
-  const mui =
-    (binding.from === '@mui/material/styles' || binding.from === '@mui/system') &&
-    binding.name === 'styled';
-  if (!emotion && !styledComponents && !mui) return false;
-  if (configured && !styledComponents) return false;
+  if (!binding || !('from' in binding) || !Object.hasOwn(styledFactories, binding.from))
+    return false;
+  const exports = styledFactories[binding.from];
+  if (!Array.isArray(exports) || !exports.includes(binding.name)) return false;
 
   if (ts.isPropertyAccessExpression(builder)) {
     const tag = builder.name.text;
-    return !mui && isIntrinsicName(tag) && tag !== 'prototype' && !(tag in Function.prototype);
+    return isIntrinsicName(tag) && tag !== 'prototype' && !(tag in Function.prototype);
   }
   const tag = builder.arguments[0] && unwrap(builder.arguments[0]);
   return (
     !!tag &&
     ts.isStringLiteralLike(tag) &&
     isIntrinsicName(tag.text) &&
-    builder.arguments.length <= (styledComponents ? 1 : 2)
+    builder.arguments.length <= 2
   );
 }

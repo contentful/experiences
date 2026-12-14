@@ -14,7 +14,7 @@ import {
 import { INSTRUMENTATION, type InstrumentationManifest } from '../manifest.js';
 import { componentPlacement, isFunction, type JsxComponent } from './component-placement.js';
 import { mergeHelperDeclaration, type InstrumentationDomTarget } from './external-root.js';
-import { isStyledRoot } from './styled-root.js';
+import { isStyledRoot, type StyledFactories } from './styled-root.js';
 
 function property(object: ts.ObjectLiteralExpression, name: string): ts.Expression | undefined {
   for (const member of object.properties) {
@@ -39,7 +39,8 @@ function objectLiteral(value: ts.Node | undefined): ts.ObjectLiteralExpression |
 export function planInstrumentation(
   file: string,
   tsconfig?: string,
-  domTargets: readonly InstrumentationDomTarget[] = []
+  domTargets: readonly InstrumentationDomTarget[] = [],
+  styledFactories?: StyledFactories
 ) {
   const graph = new SourceGraph(file, tsconfig);
   const entry = graph.source(file);
@@ -78,7 +79,11 @@ export function planInstrumentation(
       (tag) => {
         const target = graph.moduleValue(tag);
         if (!target || 'from' in target) return target;
-        if (!isFunction(target)) return isStyledRoot(target, graph) ? 'styled' : undefined;
+        if (!isFunction(target)) {
+          return styledFactories && isStyledRoot(target, graph, styledFactories)
+            ? 'styled'
+            : undefined;
+        }
         const dependency = analyze(target);
         if (!dependency) return;
         return dependency.manual ? 'manual' : dependency.insertions.length ? target : false;

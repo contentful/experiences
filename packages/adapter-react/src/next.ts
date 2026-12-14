@@ -6,6 +6,7 @@ import type { NextConfig } from 'next';
 import { sourceHash, type SourceEditPlan } from '../../../lib/instrumentation/source-edits.js';
 import { resolveDomTargets, type DomTargets } from './instrumentation/compiler/external-root.js';
 import { planInstrumentation } from './instrumentation/compiler/plan-instrumentation.js';
+import type { StyledFactories } from './instrumentation/compiler/styled-root.js';
 
 export interface ContentfulInstrumentationOptions {
   /** Path relative to the Next.js project directory, or an absolute path. */
@@ -16,12 +17,14 @@ export interface ContentfulInstrumentationOptions {
    * Optional chaining is supported.
    */
   domTargets?: DomTargets;
+  /** Map module specifiers to factory export names, using "default" for a default export. */
+  styledFactories?: StyledFactories;
 }
 
 /** Apply Contentful's JSX instrumentation during a Next.js Webpack build. */
 export function withContentfulInstrumentation(
   nextConfig: NextConfig,
-  { experienceConfig, domTargets }: ContentfulInstrumentationOptions
+  { experienceConfig, domTargets, styledFactories }: ContentfulInstrumentationOptions
 ): NextConfig {
   const targets = resolveDomTargets(domTargets);
   let plans: Map<string, SourceEditPlan> | undefined;
@@ -36,7 +39,8 @@ export function withContentfulInstrumentation(
         const result = planInstrumentation(
           resolve(context.dir, experienceConfig),
           tsconfig ? resolve(context.dir, tsconfig) : undefined,
-          targets
+          targets,
+          styledFactories
         );
         plans = result.plans;
         for (const { from, name } of result.fallbacks) {
