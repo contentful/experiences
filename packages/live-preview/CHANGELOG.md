@@ -1,3 +1,10 @@
+## 0.7.19 (2026-12-14)
+
+### 🧱 Updated Dependencies
+
+- Updated client to 0.11.2
+- Updated core to 0.13.17
+
 ## 0.7.18 (2026-11-20)
 
 ### 🧱 Updated Dependencies

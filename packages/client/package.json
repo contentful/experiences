@@ -1,6 +1,6 @@
 {
   "name": "@contentful/experiences-client",
-  "version": "0.11.1",
+  "version": "0.11.2",
   "description": "Delivery client + fetchExperience for Contentful Experiences",
   "license": "MIT",
   "type": "module",
@@ -36,7 +36,7 @@
   },
   "dependencies": {
     "@contentful/experience-delivery": "1.0.0-dev.14",
-    "@contentful/experiences-sdk-core": "0.13.16",
+    "@contentful/experiences-sdk-core": "0.13.17",
     "@contentful/optimization-api-client": "^2.2.3",
     "zod": "^4.6.7"
   }

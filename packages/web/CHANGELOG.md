@@ -1,3 +1,16 @@
+## 0.10.3 (2026-12-14)
+
+### 🚀 Features
+
+- **client:** support Destination preview on delivery SDK dev.14 [AIS-1365] ([#340](https://github.com/contentful/experiences/pull/340))
+
+### 🧱 Updated Dependencies
+
+- Updated runtime to 0.4.3
+- Updated client to 0.11.2
+- Updated core to 0.13.17
+- Updated node to 0.9.3
+
 ## 0.10.2 (2026-11-20)
 
 ### 🧱 Updated Dependencies
