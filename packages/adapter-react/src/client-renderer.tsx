@@ -103,6 +103,7 @@ export function ClientExperienceRenderer({
       <DiagnosticReporterContext.Provider value={onDiagnostic}>
         <NodesRenderer
           nodes={experience.nodes}
+          sourceMap={experience.sourceMap}
           config={config}
           renderUnknown={renderUnknown}
           renderError={renderError}

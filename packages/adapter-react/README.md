@@ -313,3 +313,43 @@ function Preview({ plan, enabled }) {
 
 Supply the map matching the rendered content. The hook only observes the supplied
 map. Observation stops automatically when disabled or unmounted.
+
+## Next.js build-time instrumentation (PoC)
+
+Add the wrapper in your Next.js configuration. This entry point runs in the build
+process. Use `next build --webpack` on Next.js 16.
+
+```js
+import { withContentfulInstrumentation } from '@contentful/experiences-react/next';
+
+export default withContentfulInstrumentation(nextConfig, {
+  experienceConfig: './lib/experience-config.tsx',
+  inspection: true,
+  tracking: false,
+});
+```
+
+Inspection defaults to on and tracking defaults to off. Request the source map
+when fetching the experience. With tracking enabled, place
+`getTrackingAttributes(experience.attribution)` on an existing element around the
+plan so the Web SDK can look up the scopes on the instrumented roots.
+
+The PoC reads literal component and experience-template registries from the
+named `experienceConfig` export or the default export. It follows const aliases,
+named imports and explicit re-exports, including workspace packages that
+TypeScript resolves directly to source files. Keep those packages in Next.js's
+`transpilePackages`. The plugin places markers on the native JSX root of each
+supported return branch. A return of `null` produces no marker. A local
+component can act as the root when the plugin can follow its source to native
+JSX. Only root markers are forwarded through that chain. For content and slot
+placement, destructure the props in the function parameter and render each prop
+directly as a child of a native element under a native returned root.
+
+Computed or spread registries, wildcard re-exports, installed library
+implementations, fragments, dynamic root expressions, and content inside JSX
+callbacks are outside this PoC. Components with an unsupported root branch,
+an ambiguous component binding, or a root forwarding cycle are skipped. Restart Webpack after editing
+the configuration, a registry, a re-export, or an instrumented component. The
+component geometry observer reads
+the generated root marker. The content-property and slot attributes are visible
+in HTML for the PoC.

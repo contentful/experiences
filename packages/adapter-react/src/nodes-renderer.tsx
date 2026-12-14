@@ -6,13 +6,17 @@
 
 import { Fragment, createElement, type ReactNode } from 'react';
 
-import type { PortableRenderNode } from '@contentful/experiences-sdk-core';
+import type { ExperienceSourceMap, PortableRenderNode } from '@contentful/experiences-sdk-core';
 
 import type { ComponentErrorProps } from './component-error.js';
 import { ExperienceNode } from './experience-node.js';
+import {
+  getInstrumentationProps,
+  INSTRUMENTATION,
+  type InstrumentedConfig,
+} from './instrumentation.js';
 import type { MissingComponentProps } from './missing-component.js';
 import { resolveNodeProps } from './resolve-node-props.js';
-import type { Config } from './types.js';
 
 export type RenderUnknown = (props: MissingComponentProps) => ReactNode;
 export type RenderError = (props: ComponentErrorProps) => ReactNode;
@@ -29,7 +33,8 @@ export type DiagnosticReporter = (error: Error) => void;
 
 export interface NodesRendererProps {
   nodes: PortableRenderNode[];
-  config: Config;
+  config: InstrumentedConfig;
+  sourceMap?: ExperienceSourceMap;
   renderUnknown: RenderUnknown;
   renderError: RenderError;
   onDiagnostic: DiagnosticReporter;
@@ -38,6 +43,7 @@ export interface NodesRendererProps {
 export function NodesRenderer({
   nodes,
   config,
+  sourceMap,
   renderUnknown,
   renderError,
   onDiagnostic,
@@ -50,6 +56,7 @@ export function NodesRenderer({
           key={node.nodeId ?? index}
           node={node}
           config={config}
+          sourceMap={sourceMap}
           renderUnknown={renderUnknown}
           renderError={renderError}
           onDiagnostic={onDiagnostic}
@@ -61,7 +68,8 @@ export function NodesRenderer({
 
 interface NodeRendererProps {
   node: PortableRenderNode;
-  config: Config;
+  config: InstrumentedConfig;
+  sourceMap?: ExperienceSourceMap;
   renderUnknown: RenderUnknown;
   renderError: RenderError;
   onDiagnostic: DiagnosticReporter;
@@ -70,6 +78,7 @@ interface NodeRendererProps {
 function NodeRenderer({
   node,
   config,
+  sourceMap,
   renderUnknown,
   renderError,
   onDiagnostic,
@@ -121,6 +130,7 @@ function NodeRenderer({
         key={child.nodeId ?? index}
         node={child}
         config={config}
+        sourceMap={sourceMap}
         renderUnknown={renderUnknown}
         renderError={renderError}
         onDiagnostic={onDiagnostic}
@@ -153,5 +163,14 @@ function NodeRenderer({
   }
   // Slots go through the explicit `slots` prop so a slot can't collide with one
   // of ExperienceNode's own prop names.
-  return <ExperienceNode node={resolved} renderError={renderError} slots={slotProps} />;
+  const instrumentation = getInstrumentationProps(
+    config[INSTRUMENTATION],
+    node,
+    sourceMap,
+    slotProps
+  );
+  const rendered = instrumentation
+    ? { ...resolved, props: { ...resolved.props, ...instrumentation } }
+    : resolved;
+  return <ExperienceNode node={rendered} renderError={renderError} slots={slotProps} />;
 }

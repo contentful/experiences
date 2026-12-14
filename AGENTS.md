@@ -128,9 +128,11 @@ runtime automatically tracks views, hovers, and clicks on elements carrying
 `data-ctfl-scopes`, resolved within the nearest `data-ctfl-attribution` plan
 container, and sends through the same direct methods. Container DOM identity
 separates repeated presentations; shared keys retain multi-root grouping. `getTrackingAttributes` lives in core and is re-exported by every
-adapter and by the `@contentful/experiences-web/tracking-attributes` subpath; no
-adapter stamps attributes for you: renderers spread plan attribution onto each
-Experience container and node attribution onto its outermost elements. Web accepts an explicit
+adapter and by the `@contentful/experiences-web/tracking-attributes` subpath.
+Integrations spread plan attribution onto each Experience container and node
+attribution onto its outermost elements. The [Next.js build-time PoC](./packages/adapter-react/README.md#nextjs-build-time-instrumentation-poc)
+can stamp supported node roots when tracking is enabled. The application still
+places plan attribution on its container. Web accepts an explicit
 `isPreview` boolean, falling back to initial nonempty `preview_session_id` detection when omitted.
 Node integrations pass `isPreview: true` into `forRequest()`. Fixed read-only `isPreview` gates all events, automatic
 tracking, embedded fetch personalization and handoff preparation/replay before event work.

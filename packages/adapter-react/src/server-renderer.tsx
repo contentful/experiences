@@ -78,6 +78,7 @@ export function ServerExperienceRenderer({
   const tree = (
     <NodesRenderer
       nodes={experience.nodes}
+      sourceMap={experience.sourceMap}
       config={config}
       renderUnknown={renderUnknown}
       renderError={renderError}
