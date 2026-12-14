@@ -1,26 +1,22 @@
-import MagicString from 'magic-string';
+import type { SourceMap } from 'magic-string';
 
-import { sourceHash, type InstrumentationPlan } from './plan-instrumentation.js';
+import {
+  applySourceEdits,
+  type SourceEditPlan,
+} from '../../../../lib/instrumentation/source-edits.js';
 
 interface LoaderContext {
   resourcePath: string;
-  getOptions(): InstrumentationPlan;
-  callback(error: Error | null, source: string, map: ReturnType<MagicString['generateMap']>): void;
+  getOptions(): SourceEditPlan;
+  callback(error: Error | null, source: string, map: SourceMap): void;
 }
 
 export default function applyInstrumentation(this: LoaderContext, source: string): void {
-  const { hash, insertions } = this.getOptions();
-  if (sourceHash(source) !== hash) {
+  const result = applySourceEdits(source, this.resourcePath, this.getOptions());
+  if (!result) {
     throw new Error(
       `[Contentful instrumentation] ${this.resourcePath} changed after configuration. Restart the Next.js build.`
     );
   }
-
-  const output = new MagicString(source);
-  for (const [offset, text] of insertions) output.appendLeft(offset, text);
-  this.callback(
-    null,
-    output.toString(),
-    output.generateMap({ source: this.resourcePath, includeContent: true, hires: true })
-  );
+  this.callback(null, result.source, result.map);
 }

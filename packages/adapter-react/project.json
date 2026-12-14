@@ -12,8 +12,9 @@
       "executor": "nx:run-commands",
       "options": {
         "cwd": "packages/adapter-react",
-        "command": "tsup"
-      }
+        "command": "rimraf dist && tsup"
+      },
+      "inputs": ["...", "{workspaceRoot}/lib/instrumentation/**/*.ts"]
     },
     "test": {
       "cache": true,
@@ -22,8 +23,18 @@
       "options": {
         "cwd": "packages/adapter-react",
         "command": "vitest run"
-      }
+      },
+      "inputs": ["...", "{workspaceRoot}/lib/instrumentation/**/*.ts"]
     },
-    "pack": {}
+    "pack": {},
+    "typecheck": {
+      "inputs": ["...", "{workspaceRoot}/lib/instrumentation/**/*.ts"]
+    },
+    "lint": {
+      "inputs": ["...", "{workspaceRoot}/lib/instrumentation/**/*.ts"],
+      "options": {
+        "command": "eslint . ../../lib/instrumentation"
+      }
+    }
   }
 }

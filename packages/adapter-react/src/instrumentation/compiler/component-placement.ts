@@ -1,10 +1,15 @@
 import ts from 'typescript';
 
-import { INSTRUMENTATION_PROP } from '../instrumentation.js';
-import { propertyName, unwrap } from './source-graph.js';
+import type { SourceInsertion } from '../../../../../lib/instrumentation/source-edits.js';
+import {
+  propertyName,
+  unwrap,
+  type ImportBinding,
+} from '../../../../../lib/instrumentation/source-graph.js';
+import { INSTRUMENTATION_PROP } from '../manifest.js';
+import { externalRootPlacement, type InstrumentationDomTarget } from './external-root.js';
 
 export type JsxComponent = ts.ArrowFunction | ts.FunctionDeclaration | ts.FunctionExpression;
-export type Insertion = [offset: number, text: string];
 
 export function isFunction(node: ts.Node): node is JsxComponent {
   return (
@@ -98,6 +103,71 @@ function isNative(tag: ts.JsxTagNameExpression): boolean {
   return ts.isIdentifier(tag) && /^[a-z]/.test(tag.text);
 }
 
+function usesInspectionProp(
+  body: ts.ConciseBody,
+  parameter: ts.ParameterDeclaration | undefined,
+  bindingAt: (name: ts.Identifier) => ts.Declaration | undefined
+): boolean {
+  if (!parameter || parameter.dotDotDotToken) return false;
+
+  function isInspectionKey(expression: ts.Expression) {
+    const key = unwrap(expression);
+    return ts.isStringLiteralLike(key) && key.text === INSTRUMENTATION_PROP;
+  }
+
+  function takesInspectionProp(name: ts.BindingName) {
+    return (
+      ts.isObjectBindingPattern(name) &&
+      name.elements.some((member) => {
+        if (member.dotDotDotToken) return false;
+        const key = member.propertyName ?? member.name;
+        return ts.isComputedPropertyName(key)
+          ? isInspectionKey(key.expression)
+          : propertyName(key) === INSTRUMENTATION_PROP;
+      })
+    );
+  }
+
+  if (takesInspectionProp(parameter.name)) return true;
+  const propsBinding = ts.isIdentifier(parameter.name)
+    ? parameter
+    : ts.isObjectBindingPattern(parameter.name)
+      ? parameter.name.elements.find((member) => member.dotDotDotToken)
+      : undefined;
+  if (!propsBinding) return false;
+
+  function isProps(expression: ts.Expression | undefined) {
+    let value = expression && unwrap(expression);
+    while (value && ts.isNonNullExpression(value)) value = unwrap(value.expression);
+    return value && ts.isIdentifier(value) && bindingAt(value) === propsBinding;
+  }
+
+  function visit(node: ts.Node): true | undefined {
+    if (
+      ts.isPropertyAccessExpression(node) &&
+      node.name.text === INSTRUMENTATION_PROP &&
+      isProps(node.expression)
+    )
+      return true;
+    if (
+      ts.isElementAccessExpression(node) &&
+      isInspectionKey(node.argumentExpression) &&
+      isProps(node.expression)
+    )
+      return true;
+    if (
+      ts.isVariableDeclaration(node) &&
+      takesInspectionProp(node.name) &&
+      isProps(node.initializer)
+    ) {
+      return true;
+    }
+    return ts.forEachChild(node, visit);
+  }
+
+  return visit(body) === true;
+}
+
 function carrier(component: JsxComponent) {
   if (component.parameters.length > 1 || component.asteriskToken) return undefined;
   const source = component.getSourceFile();
@@ -111,7 +181,11 @@ function carrier(component: JsxComponent) {
       .getChildren(source)
       .find((token) => token.kind === ts.SyntaxKind.OpenParenToken);
     if (!open) return undefined;
-    return { local, names, insertion: [open.end, '{ ' + binding + ' } = {}'] satisfies Insertion };
+    return {
+      local,
+      names,
+      insertion: [open.end, '{ ' + binding + ' } = {}'] satisfies SourceInsertion,
+    };
   }
   if (parameter.dotDotDotToken || !ts.isObjectBindingPattern(parameter.name)) return undefined;
   for (const member of parameter.name.elements) {
@@ -124,30 +198,40 @@ function carrier(component: JsxComponent) {
   return {
     local,
     names,
-    insertion: [parameter.name.getStart(source) + 1, binding + separator] satisfies Insertion,
+    insertion: [parameter.name.getStart(source) + 1, binding + separator] satisfies SourceInsertion,
   };
 }
 
 type Element = NonNullable<ReturnType<typeof element>>;
 
-interface Placement {
-  insertions: Insertion[];
+interface AutomaticPlacement {
+  manual?: false;
+  insertions: SourceInsertion[];
   props: string[];
   dependencies: Set<JsxComponent>;
+  fallbacks: ImportBinding[];
 }
+
+type Placement = AutomaticPlacement | { manual: true };
 
 export function componentPlacement(
   component: JsxComponent,
-  resolveShell: (tag: ts.Identifier) => JsxComponent | undefined,
-  bindingAt: (name: ts.Identifier) => ts.Declaration | undefined
+  resolveRoot: (tag: ts.Identifier) => JsxComponent | ImportBinding | 'manual' | false | undefined,
+  bindingAt: (name: ts.Identifier) => ts.Declaration | undefined,
+  domTargets: readonly InstrumentationDomTarget[]
 ): Placement | undefined {
   if (!component.body) return;
+  if (usesInspectionProp(component.body, component.parameters[0], bindingAt)) {
+    return { manual: true };
+  }
+  if (!/\.[jt]sx$/.test(component.getSourceFile().fileName)) return;
   const binding = carrier(component);
   if (!binding) return;
   const { local, names } = binding;
   const insertions = [binding.insertion];
   const props = new Set<string>();
   const dependencies = new Set<JsxComponent>();
+  const fallbacks: ImportBinding[] = [];
 
   function visitNative({ jsx, opening }: Element) {
     if (!ts.isJsxElement(jsx)) return;
@@ -188,24 +272,37 @@ export function componentPlacement(
       continue;
     }
     if (!ts.isIdentifier(opening.tagName)) return;
+    const target = resolveRoot(opening.tagName);
+    if (target === false) continue;
+    if (!target) return;
+    if (target !== 'manual' && 'from' in target) {
+      const external = externalRootPlacement(opening, target, local + '?.root', domTargets);
+      if (!external) return;
+      insertions.push(...external.insertions);
+      if (external.fallback) fallbacks.push(target);
+      continue;
+    }
+    const attributes = opening.attributes.properties;
     if (
-      opening.attributes.properties.some(
+      attributes.some(
         (attribute) =>
           ts.isJsxAttribute(attribute) && attribute.name.getText() === INSTRUMENTATION_PROP
       )
     )
-      return;
-    const target = resolveShell(opening.tagName);
-    if (!target) return;
-    dependencies.add(target);
+      continue;
+    const spread = attributes.some(ts.isJsxSpreadAttribute);
+    if (target === 'manual' && spread) continue;
+    if (target !== 'manual') dependencies.add(target);
+
     // The shell borrows the outer node's root markers. Field placement stays
     // local to the node receiving the SDK's full payload.
-    insertions.push([
-      opening.attributes.end,
-      ' ' + INSTRUMENTATION_PROP + '={' + local + '?.root && { root: ' + local + '.root }}',
-    ]);
+    const forward = INSTRUMENTATION_PROP + '={' + local + '?.root && { root: ' + local + '.root }}';
+    const first = attributes[0];
+    insertions.push(
+      spread && first ? [first.getStart(), forward + ' '] : [opening.attributes.end, ' ' + forward]
+    );
   }
 
-  if (insertions.length === 1) return;
-  return { insertions, props: [...props], dependencies };
+  if (insertions.length === 1) insertions.length = 0;
+  return { insertions, props: [...props], dependencies, fallbacks };
 }

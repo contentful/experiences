@@ -10,13 +10,10 @@ import type { ExperienceSourceMap, PortableRenderNode } from '@contentful/experi
 
 import type { ComponentErrorProps } from './component-error.js';
 import { ExperienceNode } from './experience-node.js';
-import {
-  getInstrumentationProps,
-  INSTRUMENTATION,
-  type InstrumentedConfig,
-} from './instrumentation.js';
+import { getInstrumentationProps } from './instrumentation.js';
 import type { MissingComponentProps } from './missing-component.js';
 import { resolveNodeProps } from './resolve-node-props.js';
+import type { Config } from './types.js';
 
 export type RenderUnknown = (props: MissingComponentProps) => ReactNode;
 export type RenderError = (props: ComponentErrorProps) => ReactNode;
@@ -33,7 +30,7 @@ export type DiagnosticReporter = (error: Error) => void;
 
 export interface NodesRendererProps {
   nodes: PortableRenderNode[];
-  config: InstrumentedConfig;
+  config: Config;
   sourceMap?: ExperienceSourceMap;
   renderUnknown: RenderUnknown;
   renderError: RenderError;
@@ -68,7 +65,7 @@ export function NodesRenderer({
 
 interface NodeRendererProps {
   node: PortableRenderNode;
-  config: InstrumentedConfig;
+  config: Config;
   sourceMap?: ExperienceSourceMap;
   renderUnknown: RenderUnknown;
   renderError: RenderError;
@@ -163,14 +160,9 @@ function NodeRenderer({
   }
   // Slots go through the explicit `slots` prop so a slot can't collide with one
   // of ExperienceNode's own prop names.
-  const instrumentation = getInstrumentationProps(
-    config[INSTRUMENTATION],
-    node,
-    sourceMap,
-    slotProps
-  );
+  const instrumentation = getInstrumentationProps(config, node, sourceMap, slotProps);
   const rendered = instrumentation
-    ? { ...resolved, props: { ...resolved.props, ...instrumentation } }
+    ? { ...resolved, props: { ...instrumentation, ...resolved.props } }
     : resolved;
   return <ExperienceNode node={rendered} renderError={renderError} slots={slotProps} />;
 }

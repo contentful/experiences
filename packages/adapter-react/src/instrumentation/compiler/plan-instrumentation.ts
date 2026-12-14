@@ -1,24 +1,19 @@
-import { createHash } from 'node:crypto';
-
 import ts from 'typescript';
 
-import { INSTRUMENTATION, type InstrumentationManifest } from '../instrumentation.js';
 import {
-  componentPlacement,
-  isFunction,
-  type Insertion,
-  type JsxComponent,
-} from './component-placement.js';
-import { SourceGraph, propertyName, unwrap } from './source-graph.js';
-
-export interface InstrumentationPlan {
-  hash: string;
-  insertions: Insertion[];
-}
-
-export function sourceHash(source: string): string {
-  return createHash('sha256').update(source).digest('hex');
-}
+  sourceHash,
+  type SourceEditPlan,
+  type SourceInsertion,
+} from '../../../../../lib/instrumentation/source-edits.js';
+import {
+  SourceGraph,
+  propertyName,
+  unwrap,
+  type ImportBinding,
+} from '../../../../../lib/instrumentation/source-graph.js';
+import { INSTRUMENTATION, type InstrumentationManifest } from '../manifest.js';
+import { componentPlacement, isFunction, type JsxComponent } from './component-placement.js';
+import type { InstrumentationDomTarget } from './external-root.js';
 
 function property(object: ts.ObjectLiteralExpression, name: string): ts.Expression | undefined {
   for (const member of object.properties) {
@@ -42,9 +37,9 @@ function objectLiteral(value: ts.Node | undefined): ts.ObjectLiteralExpression |
 
 export function planInstrumentation(
   file: string,
-  features: Pick<InstrumentationManifest, 'inspection' | 'tracking'>,
-  tsconfig?: string
-): Map<string, InstrumentationPlan> {
+  tsconfig?: string,
+  domTargets: readonly InstrumentationDomTarget[] = []
+) {
   const graph = new SourceGraph(file, tsconfig);
   const entry = graph.source(file);
   const config = objectLiteral(
@@ -56,13 +51,14 @@ export function planInstrumentation(
     );
   }
 
-  const manifest: InstrumentationManifest = { ...features, registrations: [] };
-  const plans = new Map<string, InstrumentationPlan>();
+  const manifest: InstrumentationManifest = { registrations: [] };
+  const plans = new Map<string, SourceEditPlan>();
   const placements = new Map<JsxComponent, ReturnType<typeof componentPlacement>>();
   const visiting = new Set<JsxComponent>();
   const emitted = new Set<JsxComponent>();
+  const fallbacks = new Map<string, ImportBinding>();
 
-  function addInsertions(source: ts.SourceFile, insertions: Insertion[]) {
+  function addInsertions(source: ts.SourceFile, insertions: SourceInsertion[]) {
     let plan = plans.get(source.fileName);
     if (!plan) {
       plan = { hash: sourceHash(source.text), insertions: [] };
@@ -72,22 +68,21 @@ export function planInstrumentation(
   }
 
   function analyze(component: JsxComponent): ReturnType<typeof componentPlacement> {
-    if (
-      visiting.has(component) ||
-      !/\.[jt]sx$/.test(component.getSourceFile().fileName) ||
-      !graph.hasStableBinding(component)
-    )
-      return;
+    if (visiting.has(component) || !graph.hasStableBinding(component)) return;
     if (placements.has(component)) return placements.get(component);
     visiting.add(component);
     const placement = componentPlacement(
       component,
       (tag) => {
         const target = graph.moduleValue(tag);
-        if (target && isFunction(target) && analyze(target)) return target;
-        return undefined;
+        if (!target || 'from' in target) return target;
+        if (!isFunction(target)) return;
+        const dependency = analyze(target);
+        if (!dependency) return;
+        return dependency.manual ? 'manual' : dependency.insertions.length ? target : false;
       },
-      (name) => graph.bindingAt(name)
+      (name) => graph.bindingAt(name),
+      domTargets
     );
     visiting.delete(component);
     placements.set(component, placement);
@@ -96,9 +91,12 @@ export function planInstrumentation(
 
   function emit(component: JsxComponent) {
     const placement = placements.get(component);
-    if (!placement || emitted.has(component)) return;
+    if (!placement || placement.manual || emitted.has(component)) return;
     emitted.add(component);
     addInsertions(component.getSourceFile(), placement.insertions);
+    for (const target of placement.fallbacks) {
+      fallbacks.set(JSON.stringify([target.from, target.name]), target);
+    }
     for (const dependency of placement.dependencies) emit(dependency);
   }
 
@@ -128,8 +126,12 @@ export function planInstrumentation(
       if (!component || !isFunction(component)) continue;
       const placement = analyze(component);
       if (!placement) continue;
-      emit(component);
-      manifest.registrations.push({ kind, id, props: placement.props });
+      if (placement.manual) {
+        manifest.registrations.push({ kind, id, props: 'manual' });
+      } else if (placement.insertions.length) {
+        emit(component);
+        manifest.registrations.push({ kind, id, props: placement.props });
+      }
     }
   }
   if (manifest.registrations.length) {
@@ -138,5 +140,5 @@ export function planInstrumentation(
       [config.getStart(source) + 1, INSTRUMENTATION + ': ' + JSON.stringify(manifest) + ', '],
     ]);
   }
-  return plans;
+  return { plans, fallbacks: [...fallbacks.values()] };
 }

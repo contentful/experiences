@@ -33,6 +33,7 @@ export { DebugExperience } from './debug-experience.js';
 export type { DebugExperienceProps } from './debug-experience.js';
 
 export type { DiagnosticReporter, RenderError, RenderUnknown } from './nodes-renderer.js';
+export type { ContentfulInspectionAttributes } from './instrumentation/manifest.js';
 
 export { useLivePreviewExperience } from './use-live-preview-experience.js';
 export type {

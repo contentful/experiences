@@ -4,7 +4,12 @@ import { dirname, sep } from 'node:path';
 import ts from 'typescript';
 
 type Value = ts.Expression | ts.FunctionDeclaration;
-type ImportBinding = { from: string; name: string };
+export type ImportBinding = { from: string; name: string };
+type ResolvedValue = Value | ImportBinding;
+
+function localValue(value: ResolvedValue | undefined): Value | undefined {
+  return value && 'kind' in value ? value : undefined;
+}
 
 export function unwrap(node: ts.Expression): ts.Expression {
   while (
@@ -151,7 +156,7 @@ export class SourceGraph {
     const path = realpathSync(file);
     let source = this.#sources.get(path);
     if (!source) {
-      // Webpack decodes UTF-8 loader input without a leading BOM.
+      // Source offsets are relative to the text after the UTF-8 BOM.
       const text = readFileSync(path, 'utf8').replace(/^\uFEFF/, '');
       source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
       this.#sources.set(path, source);
@@ -185,7 +190,7 @@ export class SourceGraph {
     return !assignments.has(component.name.text);
   }
 
-  moduleValue(name: ts.Identifier): Value | undefined {
+  moduleValue(name: ts.Identifier): ResolvedValue | undefined {
     const binding = this.bindingAt(name);
     if (!binding) return;
     if (
@@ -196,7 +201,7 @@ export class SourceGraph {
         ts.isVariableStatement(binding.parent.parent) &&
         ts.isSourceFile(binding.parent.parent.parent))
     ) {
-      return this.value(name);
+      return this.#value(name);
     }
     return undefined;
   }
@@ -210,7 +215,11 @@ export class SourceGraph {
     return module;
   }
 
-  #imported(source: ts.SourceFile, binding: ImportBinding, seen: Set<ts.Node>): Value | undefined {
+  #imported(
+    source: ts.SourceFile,
+    binding: ImportBinding,
+    seen: Set<ts.Node>
+  ): ResolvedValue | undefined {
     const { resolvedModule } = ts.resolveModuleName(
       binding.from,
       source.fileName,
@@ -220,19 +229,34 @@ export class SourceGraph {
       undefined,
       ts.ModuleKind.ESNext
     );
-    if (!resolvedModule || /\.d\.[cm]?ts$/.test(resolvedModule.resolvedFileName)) return;
+    if (!resolvedModule) return;
     const target = realpathSync(resolvedModule.resolvedFileName);
-    // npm workspaces are symlinked into node_modules. Only analyze their source
-    // files and skip installed library implementations.
-    if (target.split(sep).includes('node_modules')) return;
-    return this.exported(this.source(target), binding.name, seen);
+    // A symlinked workspace package resolves to its source, even when its
+    // import first passed through node_modules.
+    if (target.split(sep).includes('node_modules')) {
+      return resolvedModule.isExternalLibraryImport &&
+        !ts.isExternalModuleNameRelative(binding.from) &&
+        !binding.from.startsWith('#')
+        ? binding
+        : undefined;
+    }
+    if (/\.d\.[cm]?ts$/.test(target)) return;
+    return this.#exported(this.source(target), binding.name, seen);
   }
 
   importedBinding(name: ts.Identifier): ImportBinding | undefined {
     return this.#module(name.getSourceFile()).imports.get(name.text);
   }
 
-  value(node: Value | undefined, seen = new Set<ts.Node>()): Value | undefined {
+  value(node: Value | undefined): Value | undefined {
+    return localValue(this.#value(node));
+  }
+
+  exported(source: ts.SourceFile, name: string): Value | undefined {
+    return localValue(this.#exported(source, name));
+  }
+
+  #value(node: Value | undefined, seen = new Set<ts.Node>()): ResolvedValue | undefined {
     if (!node || ts.isFunctionDeclaration(node)) return node;
     const expression = unwrap(node);
     if (!ts.isIdentifier(expression)) return expression;
@@ -241,13 +265,17 @@ export class SourceGraph {
     const source = expression.getSourceFile();
     const imported = this.importedBinding(expression);
     if (imported) return this.#imported(source, imported, seen);
-    return this.value(this.#module(source).values.get(expression.text), seen);
+    return this.#value(this.#module(source).values.get(expression.text), seen);
   }
 
-  exported(source: ts.SourceFile, name: string, seen = new Set<ts.Node>()): Value | undefined {
+  #exported(
+    source: ts.SourceFile,
+    name: string,
+    seen = new Set<ts.Node>()
+  ): ResolvedValue | undefined {
     const node = this.#module(source).exported.get(name);
     if (!node) return;
-    if (!ts.isExportSpecifier(node)) return this.value(node, seen);
+    if (!ts.isExportSpecifier(node)) return this.#value(node, seen);
     if (seen.has(node)) return;
     seen.add(node);
     const symbol = node.propertyName ?? node.name;
@@ -255,6 +283,6 @@ export class SourceGraph {
     if (moduleSpecifier && ts.isStringLiteral(moduleSpecifier)) {
       return this.#imported(source, { from: moduleSpecifier.text, name: symbol.text }, seen);
     }
-    return ts.isIdentifier(symbol) ? this.value(symbol, seen) : undefined;
+    return ts.isIdentifier(symbol) ? this.#value(symbol, seen) : undefined;
   }
 }

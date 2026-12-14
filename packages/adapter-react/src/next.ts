@@ -3,42 +3,44 @@ import { resolve } from 'node:path';
 
 import type { NextConfig } from 'next';
 
-import {
-  planInstrumentation,
-  sourceHash,
-  type InstrumentationPlan,
-} from './next/plan-instrumentation.js';
+import { sourceHash, type SourceEditPlan } from '../../../lib/instrumentation/source-edits.js';
+import type { InstrumentationDomTarget } from './instrumentation/compiler/external-root.js';
+import { planInstrumentation } from './instrumentation/compiler/plan-instrumentation.js';
 
 export interface ContentfulInstrumentationOptions {
   /** Path relative to the Next.js project directory, or an absolute path. */
   experienceConfig: string;
-  /** Emit inspection markers for instances present in the plan's source map. Defaults to true. */
-  inspection?: boolean;
-  /** Emit the SDK's tracking scope attributes. Defaults to false. */
-  tracking?: boolean;
+  /** Optional DOM prop routes for external component roots. */
+  domTargets?: readonly InstrumentationDomTarget[];
 }
 
 /** Apply Contentful's JSX instrumentation during a Next.js Webpack build. */
 export function withContentfulInstrumentation(
   nextConfig: NextConfig,
-  { experienceConfig, inspection = true, tracking = false }: ContentfulInstrumentationOptions
+  { experienceConfig, domTargets }: ContentfulInstrumentationOptions
 ): NextConfig {
-  if (!inspection && !tracking) return nextConfig;
-
-  let plans: Map<string, InstrumentationPlan> | undefined;
+  let plans: Map<string, SourceEditPlan> | undefined;
   const loader = fileURLToPath(new URL('./next/instrumentation-loader.js', import.meta.url));
 
   return {
     ...nextConfig,
     webpack(config, context) {
       const configured = nextConfig.webpack ? nextConfig.webpack(config, context) : config;
-      const tsconfig = context.config.typescript.tsconfigPath;
-      plans ??= planInstrumentation(
-        resolve(context.dir, experienceConfig),
-        { inspection, tracking },
-        tsconfig ? resolve(context.dir, tsconfig) : undefined
-      );
-      // A component edit or feature toggle can change the generated registry
+      if (!plans) {
+        const tsconfig = context.config.typescript.tsconfigPath;
+        const result = planInstrumentation(
+          resolve(context.dir, experienceConfig),
+          tsconfig ? resolve(context.dir, tsconfig) : undefined,
+          domTargets
+        );
+        plans = result.plans;
+        for (const { from, name } of result.fallbacks) {
+          console.warn(
+            `[Contentful instrumentation] No domTargets rule for ${from}#${name}. Forwarding inspection attributes directly. The library must forward them to a DOM element.`
+          );
+        }
+      }
+      // A component edit can change the generated registry
       // while the config module on disk stays byte-for-byte identical.
       if (configured.cache?.type === 'filesystem') {
         const version = sourceHash(JSON.stringify([...plans]));
