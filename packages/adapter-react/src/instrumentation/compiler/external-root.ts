@@ -57,7 +57,8 @@ export function externalRootPlacement(
   opening: OpeningElement,
   target: ImportBinding,
   attributes: string,
-  domTargets: readonly InstrumentationDomTarget[]
+  domTargets: readonly InstrumentationDomTarget[],
+  getMergeHelper: () => string
 ): { insertions: SourceInsertion[]; fallback: boolean } | undefined {
   // React's control components do not have a DOM root.
   if (/^(react|react-dom)(\/|$)/.test(target.from)) return;
@@ -98,37 +99,53 @@ export function externalRootPlacement(
   const initializer = existing[0]?.initializer;
   const expression = initializer && ts.isJsxExpression(initializer) && initializer.expression;
   if (!expression) return;
+  const sequence =
+    ts.isBinaryExpression(expression) && expression.operatorToken.kind === ts.SyntaxKind.CommaToken;
   return {
     insertions: [
-      [expression.getStart(), mergePropExpression(path) + '(('],
-      [expression.end, '), ' + attributes + ')'],
+      [expression.getStart(), getMergeHelper() + (sequence ? '((' : '(')],
+      [
+        expression.end,
+        (sequence ? ')' : '') + ', ' + JSON.stringify(path) + ', ' + attributes + ')',
+      ],
     ],
     fallback: false,
   };
 }
 
-// The original attribute expression remains a single argument at its authored
-// position. Copy only the objects on the path and keep unsupported values as-is.
-function mergePropExpression(path: readonly string[]): string {
-  return `((value, attributes) => {
-    if (!attributes) return value;
-    const Object = ({}).constructor;
-    function merge(current, path) {
-      if (current != null) {
-        if (typeof current !== "object") return current;
-        if (Object.getPrototypeOf(current) !== Object.prototype) return current;
-        const descriptors = Object.getOwnPropertyDescriptors(current);
-        for (const key of [...Object.getOwnPropertyNames(descriptors), ...Object.getOwnPropertySymbols(descriptors)]) {
-          const descriptor = descriptors[key];
-          if (!descriptor.enumerable || !("value" in descriptor)) return current;
-        }
-      }
-      if (!path.length) return { ...current, ...attributes };
-      const [key, ...rest] = path;
-      const { [key]: child, ...siblings } = current ?? {};
-      const next = merge(child, rest);
-      return Object.is(next, child) ? current : { ...siblings, [key]: next };
+const mergeHelperNames = new WeakMap<ts.SourceFile, string>();
+
+export function mergeHelperName(source: ts.SourceFile): string {
+  const cached = mergeHelperNames.get(source);
+  if (cached) return cached;
+  const names = new Set<string>();
+  function collect(node: ts.Node) {
+    if (ts.isIdentifier(node)) names.add(node.text);
+    ts.forEachChild(node, collect);
+  }
+  collect(source);
+  let name = 'mergeContentfulProps';
+  while (names.has(name)) name += '_';
+  mergeHelperNames.set(source, name);
+  return name;
+}
+
+export function mergeHelperDeclaration(name: string): string {
+  return `\nfunction ${name}(value, path, attributes) {
+  if (!attributes) return value;
+  const Object = ({}).constructor;
+  if (value != null) {
+    if (typeof value !== "object" || Object.getPrototypeOf(value) !== Object.prototype) return value;
+    const descriptors = Object.getOwnPropertyDescriptors(value);
+    for (const key of [...Object.getOwnPropertyNames(descriptors), ...Object.getOwnPropertySymbols(descriptors)]) {
+      const descriptor = descriptors[key];
+      if (!descriptor.enumerable || !("value" in descriptor)) return value;
     }
-    return merge(value, ${JSON.stringify(path)});
-  })`;
+  }
+  if (!path.length) return { ...value, ...attributes };
+  const [key, ...rest] = path;
+  const { [key]: child, ...siblings } = value ?? {};
+  const next = ${name}(child, rest, attributes);
+  return Object.is(next, child) ? value : { ...siblings, [key]: next };
+}\n`;
 }

@@ -7,7 +7,11 @@ import {
   type ImportBinding,
 } from '../../../../../lib/instrumentation/source-graph.js';
 import { INSTRUMENTATION_PROP } from '../manifest.js';
-import { externalRootPlacement, type InstrumentationDomTarget } from './external-root.js';
+import {
+  externalRootPlacement,
+  mergeHelperName,
+  type InstrumentationDomTarget,
+} from './external-root.js';
 
 export type JsxComponent = ts.ArrowFunction | ts.FunctionDeclaration | ts.FunctionExpression;
 
@@ -210,6 +214,7 @@ interface AutomaticPlacement {
   props: string[];
   dependencies: Set<JsxComponent>;
   fallbacks: ImportBinding[];
+  mergeHelper?: string;
 }
 
 type Placement = AutomaticPlacement | { manual: true };
@@ -232,6 +237,7 @@ export function componentPlacement(
   const props = new Set<string>();
   const dependencies = new Set<JsxComponent>();
   const fallbacks: ImportBinding[] = [];
+  let mergeHelper: string | undefined;
 
   function visitNative({ jsx, opening }: Element) {
     if (!ts.isJsxElement(jsx)) return;
@@ -276,7 +282,13 @@ export function componentPlacement(
     if (target === false) continue;
     if (!target) return;
     if (target !== 'manual' && 'from' in target) {
-      const external = externalRootPlacement(opening, target, local + '?.root', domTargets);
+      const external = externalRootPlacement(
+        opening,
+        target,
+        local + '?.root',
+        domTargets,
+        () => (mergeHelper ??= mergeHelperName(component.getSourceFile()))
+      );
       if (!external) return;
       insertions.push(...external.insertions);
       if (external.fallback) fallbacks.push(target);
@@ -304,5 +316,5 @@ export function componentPlacement(
   }
 
   if (insertions.length === 1) insertions.length = 0;
-  return { insertions, props: [...props], dependencies, fallbacks };
+  return { insertions, props: [...props], dependencies, fallbacks, mergeHelper };
 }

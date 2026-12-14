@@ -145,7 +145,9 @@ it('renders borrowed and standalone root markers through the same local componen
       'Section.tsx': 'export const Section = ({ children }) => <section>{children}</section>;',
     },
     (apply) => {
-      const section = evaluateFixture(apply('Section.tsx'), {});
+      const source = apply('Section.tsx');
+      expect(source).not.toContain('mergeContentfulProps');
+      const section = evaluateFixture(source, {});
       const hero = evaluateFixture(apply('Hero.tsx'), { './Section': section });
       const configModule = evaluateFixture(apply('experience-config.ts'), {
         './Section': section,
@@ -357,6 +359,7 @@ it('renders root markers through external DOM props and a typed prop selector', 
         export const experienceConfig = { components: { direct: Direct, alias: Alias, explicit: Explicit, routed: Routed, newRoute: NewRoute, excluded: Excluded, mixed: Mixed, instance: Instance } };
       `,
       'Wrappers.tsx': `
+        'use client';
         import { Link as ExternalLink, Card, Badge, Tooltip } from '@test/ui';
         import { Link as SecondAlias } from './barrel';
         const globalThis = {};
@@ -375,7 +378,10 @@ it('renders root markers through external DOM props and a typed prop selector', 
         export const Alias = ({ label }) => <SecondAlias href="/alias">{label}</SecondAlias>;
         export const Explicit = ({ label }) => <Badge>{label}</Badge>;
         export const NewRoute = ({ label }) => <Card>{label}</Card>;
-        export const Routed = ({ label }) => <Card className="card" slotProps={slots()}>{label}</Card>;
+        export const Routed = ({ label }) => {
+          const \\u006dergeContentfulProps = () => 'card';
+          return <Card className={mergeContentfulProps()} slotProps={slots()}>{label}</Card>;
+        };
         export const Excluded = ({ label }) => <Tooltip>{label}</Tooltip>;
         export const Mixed = ({ label }) =>
           label === 'mixed-opted' ? <Excluded label={label} /> : <div>{label}</div>;
@@ -395,7 +401,16 @@ it('renders root markers through external DOM props and a typed prop selector', 
       expect(fallbacks).toEqual([{ from: '@test/ui', name: 'Link' }]);
       const library = evaluateFixture(apply('node_modules/@test/ui/index.jsx'), {});
       const barrel = evaluateFixture(apply('barrel.ts'), { '@test/ui': library });
-      const wrappers = evaluateFixture(apply('Wrappers.tsx'), {
+      const source = apply('Wrappers.tsx');
+      expect(source.trimStart()).toMatch(/^'use client';/);
+      expect(source.match(/function mergeContentfulProps_\(/g)).toHaveLength(1);
+      expect(source).toContain(
+        'slotProps={mergeContentfulProps_(slots(), ["root"], contentfulHtmlAttributes?.root)}'
+      );
+      expect(source).toContain(
+        'slotProps={mergeContentfulProps_({ root: custom }, ["root"], contentfulHtmlAttributes?.root)}'
+      );
+      const wrappers = evaluateFixture(source, {
         '@test/ui': library,
         './barrel': barrel,
       });

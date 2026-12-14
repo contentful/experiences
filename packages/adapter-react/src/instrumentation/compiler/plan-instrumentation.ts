@@ -13,7 +13,7 @@ import {
 } from '../../../../../lib/instrumentation/source-graph.js';
 import { INSTRUMENTATION, type InstrumentationManifest } from '../manifest.js';
 import { componentPlacement, isFunction, type JsxComponent } from './component-placement.js';
-import type { InstrumentationDomTarget } from './external-root.js';
+import { mergeHelperDeclaration, type InstrumentationDomTarget } from './external-root.js';
 
 function property(object: ts.ObjectLiteralExpression, name: string): ts.Expression | undefined {
   for (const member of object.properties) {
@@ -56,6 +56,7 @@ export function planInstrumentation(
   const placements = new Map<JsxComponent, ReturnType<typeof componentPlacement>>();
   const visiting = new Set<JsxComponent>();
   const emitted = new Set<JsxComponent>();
+  const sourcesWithMergeHelper = new Set<ts.SourceFile>();
   const fallbacks = new Map<string, ImportBinding>();
 
   function addInsertions(source: ts.SourceFile, insertions: SourceInsertion[]) {
@@ -93,7 +94,12 @@ export function planInstrumentation(
     const placement = placements.get(component);
     if (!placement || placement.manual || emitted.has(component)) return;
     emitted.add(component);
-    addInsertions(component.getSourceFile(), placement.insertions);
+    const source = component.getSourceFile();
+    addInsertions(source, placement.insertions);
+    if (placement.mergeHelper && !sourcesWithMergeHelper.has(source)) {
+      sourcesWithMergeHelper.add(source);
+      addInsertions(source, [[source.end, mergeHelperDeclaration(placement.mergeHelper)]]);
+    }
     for (const target of placement.fallbacks) {
       fallbacks.set(JSON.stringify([target.from, target.name]), target);
     }
