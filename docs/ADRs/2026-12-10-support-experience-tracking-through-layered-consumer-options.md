@@ -372,18 +372,20 @@ flowchart LR
 The option examples below are illustrative and all render one plan so the options can be compared.
 The Experience's top-level node is a `page` template. Its `content` slot holds a `Hero` and a
 Fragment `promo`, which contains a `Banner`. The `Banner`'s `actions` slot holds a Fragment `cta`,
-which contains a `Button`, so `cta` nests inside `promo`. In the markup, `s0`, `s1`, and `s2` stand
-for the scope keys of the Experience, `promo`, and `cta`. Real keys are opaque, and the
+which contains a `Button`, so `cta` nests inside `promo`. In the markup, keys are shown as the kind of
+reference they stand for plus a counter: `experience`, `fragment-1` (`promo`), `fragment-2` (`cta`),
+`template-1` (`page`), `component-1` to `component-3` (`Hero`, `Banner`, `Button`), and `slot-1`
+and `slot-2` (`page`'s `content` and `Banner`'s `actions`). Real keys are opaque, and the
 `data-ctfl-attribution` value is abbreviated.
 
 ```mermaid
 flowchart TD
-  subgraph s0["s0: the Experience, tracked by the plan wrapper"]
+  subgraph s0["experience: the Experience, tracked by the plan wrapper"]
     page["page template"]
     hero["Hero"]
-    subgraph s1["s1: Fragment promo"]
+    subgraph s1["fragment-1: Fragment promo"]
       banner["Banner"]
-      subgraph s2["s2: Fragment cta"]
+      subgraph s2["fragment-2: Fragment cta"]
         button["Button"]
       end
     end
@@ -394,8 +396,8 @@ flowchart TD
 ```
 
 A node belongs to every scope that encloses it, and it is top-level only for the scope it starts.
-`Button` belongs to `s0`, `s1`, and `s2`, and is the top-level node only of `s2`. `Banner` is
-top-level for `s1`.
+`Button` belongs to `experience`, `fragment-1`, and `fragment-2`, and is the top-level node only of
+`fragment-2`. `Banner` is top-level for `fragment-1`.
 
 ### 1. Default wrapper
 
@@ -436,21 +438,22 @@ const config: Config = {
 
 ```html
 <!-- Rendered output -->
-<!-- Attribute names are illustrative: n* are components, l* are slots, s* are scopes. -->
-<div style="display: contents" data-ctfl-attribution="{…}" data-ctfl-scopes="s0">
-  <div style="display: contents" data-ctfl-refs="n0">
+<!-- Attribute names are illustrative. Keys are shown as the kind of reference they stand for and
+     a counter. Real keys are opaque. -->
+<div style="display: contents" data-ctfl-attribution="{…}" data-ctfl-scopes="experience">
+  <div style="display: contents" data-ctfl-refs="template-1">
     <main class="page">
-      <div style="display: contents" data-ctfl-refs="l0">
-        <div style="display: contents" data-ctfl-refs="n1">
+      <div style="display: contents" data-ctfl-refs="slot-1">
+        <div style="display: contents" data-ctfl-refs="component-1">
           <section class="hero">…</section>
         </div>
-        <div style="display: contents" data-ctfl-scopes="s1">
-          <div style="display: contents" data-ctfl-refs="n2">
+        <div style="display: contents" data-ctfl-scopes="fragment-1">
+          <div style="display: contents" data-ctfl-refs="component-2">
             <aside class="banner">
               <h2>…</h2>
-              <div style="display: contents" data-ctfl-refs="l1">
-                <div style="display: contents" data-ctfl-scopes="s2">
-                  <div style="display: contents" data-ctfl-refs="n3">
+              <div style="display: contents" data-ctfl-refs="slot-2">
+                <div style="display: contents" data-ctfl-scopes="fragment-2">
+                  <div style="display: contents" data-ctfl-refs="component-3">
                     <button class="cta">…</button>
                   </div>
                 </div>
@@ -559,20 +562,25 @@ const config: Config = {
 
 ```html
 <!-- Rendered output -->
-<div class="experience" style="display: contents" data-ctfl-attribution="{…}" data-ctfl-scopes="s0">
-  <div style="display: contents" data-ctfl-refs="n0">
+<div
+  class="experience"
+  style="display: contents"
+  data-ctfl-attribution="{…}"
+  data-ctfl-scopes="experience"
+>
+  <div style="display: contents" data-ctfl-refs="template-1">
     <main class="page">
-      <section class="fragment" data-ctfl-refs="l0">
-        <div style="display: contents" data-ctfl-refs="n1">
+      <section class="fragment" data-ctfl-refs="slot-1">
+        <div style="display: contents" data-ctfl-refs="component-1">
           <section class="hero">…</section>
         </div>
-        <section class="fragment" data-ctfl-scopes="s1">
-          <div style="display: contents" data-ctfl-refs="n2">
+        <section class="fragment" data-ctfl-scopes="fragment-1">
+          <div style="display: contents" data-ctfl-refs="component-2">
             <aside class="banner">
               <h2>…</h2>
-              <section class="fragment" data-ctfl-refs="l1">
-                <section class="fragment" data-ctfl-scopes="s2">
-                  <div style="display: contents" data-ctfl-refs="n3">
+              <section class="fragment" data-ctfl-refs="slot-2">
+                <section class="fragment" data-ctfl-scopes="fragment-2">
+                  <div style="display: contents" data-ctfl-refs="component-3">
                     <button class="cta">…</button>
                   </div>
                 </section>
@@ -621,25 +629,25 @@ const config: Config = {
 
 ```html
 <!-- Rendered output -->
-<div style="display: contents" data-ctfl-attribution="{…}" data-ctfl-scopes="s0">
-  <div style="display: contents" data-ctfl-refs="n0">
+<div style="display: contents" data-ctfl-attribution="{…}" data-ctfl-scopes="experience">
+  <div style="display: contents" data-ctfl-refs="template-1">
     <main class="page">
-      <div style="display: contents" data-ctfl-refs="l0">
-        <div style="display: contents" data-ctfl-refs="n1">
+      <div style="display: contents" data-ctfl-refs="slot-1">
+        <div style="display: contents" data-ctfl-refs="component-1">
           <section class="hero">…</section>
         </div>
         <section
           class="promo"
           style="display: contents"
-          data-ctfl-scopes="s1"
+          data-ctfl-scopes="fragment-1"
           data-ctfl-track-clicks="false"
         >
-          <div style="display: contents" data-ctfl-refs="n2">
+          <div style="display: contents" data-ctfl-refs="component-2">
             <aside class="banner">
               <h2>…</h2>
-              <div style="display: contents" data-ctfl-refs="l1">
-                <div style="display: contents" data-ctfl-scopes="s2">
-                  <div style="display: contents" data-ctfl-refs="n3">
+              <div style="display: contents" data-ctfl-refs="slot-2">
+                <div style="display: contents" data-ctfl-scopes="fragment-2">
+                  <div style="display: contents" data-ctfl-refs="component-3">
                     <button class="cta">…</button>
                   </div>
                 </div>
@@ -732,12 +740,12 @@ const config: Config = {
 
 ```html
 <!-- Rendered output -->
-<div class="shell" data-ctfl-attribution="{…}" data-ctfl-scopes="s0">
+<div class="shell" data-ctfl-attribution="{…}" data-ctfl-scopes="experience">
   <main class="page">
     <section class="hero">…</section>
-    <aside class="banner" data-ctfl-scopes="s1">
+    <aside class="banner" data-ctfl-scopes="fragment-1">
       <h2>…</h2>
-      <button class="cta" data-ctfl-scopes="s2">…</button>
+      <button class="cta" data-ctfl-scopes="fragment-2">…</button>
     </aside>
   </main>
 </div>
@@ -904,7 +912,7 @@ const config: Config = {
 
 ```html
 <!-- Rendered output -->
-<div style="display: contents" data-ctfl-attribution="{…}" data-ctfl-scopes="s0">
+<div style="display: contents" data-ctfl-attribution="{…}" data-ctfl-scopes="experience">
   <main class="page">
     <section class="hero">…</section>
     <aside class="promo-card">
@@ -1006,13 +1014,13 @@ const config: Config = {
 
 ```html
 <!-- Rendered output -->
-<section style="display: contents" data-ctfl-attribution="{…}" data-ctfl-scopes="s0">
+<section style="display: contents" data-ctfl-attribution="{…}" data-ctfl-scopes="experience">
   <main class="page">
     <section class="hero">…</section>
-    <div style="display: contents" data-ctfl-scopes="s1">
+    <div style="display: contents" data-ctfl-scopes="fragment-1">
       <aside class="banner">
         <h2>…</h2>
-        <div style="display: contents" data-ctfl-scopes="s2">
+        <div style="display: contents" data-ctfl-scopes="fragment-2">
           <button class="cta">…</button>
         </div>
       </aside>
@@ -1071,12 +1079,12 @@ stamp(buttonElement, resolveExperienceTrackingAttributes(button.attribution));
 
 ```html
 <!-- Rendered output -->
-<div id="experience" data-ctfl-attribution="{…}" data-ctfl-scopes="s0">
+<div id="experience" data-ctfl-attribution="{…}" data-ctfl-scopes="experience">
   <main>
     <section class="hero">…</section>
-    <aside class="banner" data-ctfl-scopes="s1">
+    <aside class="banner" data-ctfl-scopes="fragment-1">
       <h2>…</h2>
-      <button class="cta" data-ctfl-scopes="s2">…</button>
+      <button class="cta" data-ctfl-scopes="fragment-2">…</button>
     </aside>
   </main>
 </div>
