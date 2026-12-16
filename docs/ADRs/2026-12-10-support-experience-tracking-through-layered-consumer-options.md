@@ -1247,53 +1247,140 @@ every row, which is the reason the SDK keeps more than one.
 
 ## Consequences
 
-- Most integrators use option 1 and never meet the others. Defaults stay simple.
-- With the default wrappers, an Experience is tracked through one element, and each Fragment through
-  one more. A scope of several roots, text-only roots, or SVG roots is tracked
-  through one element. Views and hovers across its roots form one session. The wrappers add no
-  layout box and, being roleless `div` elements, do not change Chromium's accessibility tree.
-  Other engines are unverified.
-- Every option reaches the same delivery path, so consent, profile, and queue behavior are the same
-  everywhere. A change to delivery applies to all options.
-- The optimization switch is enforced at the shared delivery path, not in each option, so every
-  option inherits it. It does not affect referencing or wrappers.
-- Matching the Optimization SDK Suite's option ladder and the names of its hooks and helpers lets
-  integrators and documentation carry over between the suites. Where the plan model forces a
-  difference, the difference is limited to the unit of tracking (scopes), the per-plan wrapper, the
-  scope wrapper that stands in for a per-entry wrapper, and the keyed ref for several roots. The
-  `wrapper` prop is new here, and the Optimization SDK is expected to migrate to it, so
-  documentation for it carries over once it does. `scope` is specific to this SDK.
-- The adapters expose several surfaces (renderer props, render context, hook results, exported
-  helpers) that must stay consistent with the Web SDK's attributes and `tracking` methods. The
-  Next.js adapter mirrors them.
-- A slot wrapper, or a scope wrapper around a run of slot children, groups them into one child. Components that map or filter their
-  slot children declare the slot ungrouped, and the Fragments in it use the no-wrapper options.
-- Run grouping lives in the core package, so every adapter and custom renderer shares one definition
-  of a scope run.
-- The default markup grows with the plan. The renderer wraps every reference, so the added elements
-  scale with the number of components, slots, and Fragments, not only with Experiences and
-  Fragments. Turning each kind off limits the cost. A benchmark of synthetic plans in Chromium
-  on a desktop Mac measured it. At 500 nodes, one wrapper per reference added about 880 wrappers,
-  60% more elements, and 0.2 ms of hydration. At 2000 nodes it added about 3,400 wrappers, 1.1 ms of
-  hydration, and 2.7 ms of parse and layout. Gzipped HTML was not larger. WebKit showed the same
-  pattern, and the Chromium accessibility tree was identical. Firefox, WebKit and Firefox
-  accessibility trees, low-end devices, and real plans are unmeasured. Merging wrappers that cover
-  the same nodes would remove about a quarter of the wrappers and 3 to 12% of render time, and it
-  remounts subtrees when a slot gains a second child, so the ADR does not merge them.
-- Attribution is delivered as the Delivery API provides it. How much of it adjacent packages need,
-  and what can be trimmed to limit HTML and memory size, is to be decided from real payloads.
-- Every option feeds one registry, so adjacent packages attach to elements the same way whichever
-  option the integrator chose. The registry, the attribution state, and the hand-off form a new
-  shared surface that must stay consistent across packages.
-- Roots rendered into a portal outside the plan wrapper or attribution element are not tracked
-  automatically. Integrators register the portaled element with `trackingRef` or the Web SDK.
-- Keeping every option has a cost. Maintainers carry a larger test and reference-implementation
-  matrix, and each public change to the Web SDK's attributes or `tracking` methods must be mirrored
-  across the adapter and direct-use surfaces. Drift between them is the main risk.
-- Reference implementations cover common and some uncommon cases. They cannot cover every
-  combination, so the guides explain each option and its constraints.
-- Integrators who choose options 3 to 7 accept ownership of markup, cleanup, and constraints
-  described above in exchange for control.
+- **Integrators**
+  - Most integrators use option 1 and never meet the others. Defaults stay simple.
+  - Integrators who choose options 3 to 7 accept ownership of markup, cleanup, and the constraints
+    described above in exchange for control.
+  - Roots rendered into a portal outside the plan wrapper or attribution element are not tracked
+    automatically. Integrators register the portaled element with `trackingRef` or the Web SDK.
+- **Default markup**
+  - An Experience is tracked through one element, and each Fragment through one more. A scope of
+    several roots, text-only roots, or SVG roots is tracked through one element, and views and
+    hovers across its roots form one session.
+  - The wrappers add no layout box. Being roleless `div` elements, they do not change Chromium's
+    accessibility tree. Other engines are unverified.
+  - A slot wrapper, or a scope wrapper around a run of slot children, groups them into one child.
+    Components that map or filter their slot children declare the slot ungrouped, and the Fragments
+    in it use the no-wrapper options.
+  - The markup grows with the plan. The renderer wraps every reference, so the added elements scale
+    with the number of components, slots, and Fragments, not only with Experiences and Fragments.
+    Turning each kind off limits the cost. The
+    [wrapper benchmark](#appendix-wrapper-benchmark) measured it in Chromium: at 2000 nodes, one
+    wrapper per reference added about 1.1 ms of hydration and 2.7 ms of parse and layout. Firefox,
+    low-end devices, and real plans are unmeasured.
+  - Merging wrappers that cover the same nodes would remove about a quarter of the wrappers and 3 to
+    12% of render time. It remounts subtrees when a slot gains a second child, so the ADR does not
+    merge them.
+- **Delivery and kill switches**
+  - Every option reaches the same delivery path, so consent, profile, and queue behavior are the
+    same everywhere. A change to delivery applies to all options.
+  - The optimization switch is enforced at the shared delivery path, not in each option, so every
+    option inherits it. It does not affect referencing or wrappers.
+- **Registry and attribution**
+  - Every option feeds one registry, so adjacent packages attach to elements the same way whichever
+    option the integrator chose.
+  - The registry, the attribution state, and the hand-off form a new shared surface that must stay
+    consistent across packages.
+  - Attribution is delivered as the Delivery API provides it. How much of it adjacent packages need,
+    and what can be trimmed to limit HTML and memory size, is to be decided from real payloads.
+- **Shared code and the Optimization SDK Suite**
+  - Run grouping lives in the core package, so every adapter and custom renderer shares one
+    definition of a scope run.
+  - Matching the Optimization SDK Suite's option ladder and the names of its hooks and helpers lets
+    integrators and documentation carry over between the suites. Where the plan model forces a
+    difference, the difference is limited to the unit of tracking (scopes), the per-plan wrapper,
+    the scope wrapper that stands in for a per-entry wrapper, and the keyed ref for several roots.
+  - The `wrapper` prop is new here, and the Optimization SDK is expected to migrate to it, so
+    documentation for it carries over once it does. `scope` is specific to this SDK.
+- **Maintenance**
+  - The adapters expose several surfaces (renderer props, render context, hook results, exported
+    helpers) that must stay consistent with the Web SDK's attributes and `tracking` methods. The
+    Next.js adapter mirrors them.
+  - Keeping every option has a cost. Maintainers carry a larger test and reference-implementation
+    matrix, and each public change to the Web SDK's attributes or `tracking` methods must be
+    mirrored across the adapter and direct-use surfaces. Drift between them is the main risk.
+  - Reference implementations cover common and some uncommon cases. They cannot cover every
+    combination, so the guides explain each option and its constraints.
+
+## Appendix: wrapper benchmark
+
+This benchmark measured what the default wrappers (options 1 and 2) cost compared with attributes on
+the components' own roots (options 3 to 5), and what merging wrappers would save. It informed the
+decision to keep one wrapper per reference.
+
+### Variants
+
+- **None.** No wrappers. Attributes sit on the components' roots, as in options 3 to 5.
+- **Per reference.** The default in this ADR: one wrapper per reference.
+- **Merged.** A wrapper folded into its only child when both cover the same nodes. The ADR rejects
+  this.
+- **Scopes only.** The plan wrapper and Fragment wrappers, with no slot or component wrappers.
+
+### Method
+
+- **Plans.** Synthetic plans with a fixed seed: one page template, nested containers (Section, Grid,
+  Columns, Banner), and leaves with 1 to 6 elements each. About 22% of list items are Fragment runs
+  of 1 to 3 nodes, and 20% of those are inline, with nesting. About 35% of slots hold a single child.
+- **Rendering.** Each node renders a context provider, an error boundary, and the component, as the
+  adapter does. React 19.3.1 production builds: `renderToString` on Node 26, and `hydrateRoot` and
+  `createRoot` in the browser.
+- **Browsers.** Chromium 156 on an M-series Mac, through Playwright with cross-origin isolation.
+  WebKit was run at 2000 nodes. Firefox failed to launch on the test machine.
+- **Runs.** 21 interleaved rounds (14 at 2000 nodes) after a warm-up. SSR timing used 40 to 400
+  iterations. Run-to-run spread in Chromium is about ±5%, so differences under about 5% are within
+  noise.
+
+### Results
+
+Chromium, median in milliseconds. HTML size is raw and gzipped bytes.
+
+| Nodes | Variant       | Elements | Wrappers | HTML raw / gzip  | SSR  | Parse and layout | Hydrate | Client render |
+| ----- | ------------- | -------- | -------- | ---------------- | ---- | ---------------- | ------- | ------------- |
+| 100   | None          | 303      | 0        | 15,967 / 1,618   | 0.10 | 0.65             | 0.28    | 0.33          |
+| 100   | Per reference | 482      | 179      | 22,746 / 1,521   | 0.13 | 0.77             | 0.36    | 0.47          |
+| 100   | Merged        | 430      | 127      | 19,990 / 1,530   | 0.12 | 0.72             | 0.33    | 0.41          |
+| 500   | None          | 1,454    | 0        | 87,112 / 5,716   | 0.46 | 3.14             | 1.11    | 1.34          |
+| 500   | Per reference | 2,336    | 882      | 118,019 / 5,132  | 0.62 | 3.70             | 1.32    | 2.12          |
+| 500   | Merged        | 2,099    | 645      | 105,458 / 5,271  | 0.56 | 3.55             | 1.29    | 1.95          |
+| 500   | Scopes only   | 1,567    | 113      | 92,319 / 5,950   | 0.46 | 3.26             | 1.09    | 1.54          |
+| 2000  | None          | 5,997    | 0        | 379,624 / 20,707 | 1.93 | 12.9             | 4.42    | 5.61          |
+| 2000  | Per reference | 9,444    | 3,447    | 490,085 / 18,465 | 2.49 | 15.6             | 5.55    | 9.44          |
+| 2000  | Merged        | 8,533    | 2,536    | 441,802 / 18,887 | 2.34 | 14.7             | 5.31    | 8.26          |
+| 2000  | Scopes only   | 6,427    | 430      | 399,346 / 21,561 | 1.91 | 13.8             | 4.70    | 6.28          |
+
+At 10 nodes, every metric is under 0.1 ms in every variant. In WebKit at 2000 nodes, parse and
+layout took 52, 57, and 56 ms and client render took 12, 18, and 16 ms for none, per reference, and
+merged.
+
+### Findings
+
+- **Cost of the default.** At 2000 nodes, one wrapper per reference adds about 3,400 wrappers, 58%
+  more elements, 1.1 ms of hydration, and 2.7 ms of parse and layout. Gzipped HTML is smaller than
+  with no wrappers, and the benchmark did not isolate why.
+- **Where the cost is.** Turning off the component and slot wrappers (scopes only) removes about
+  90% of the overhead.
+- **Merging.** Merging removes about 26% of the wrappers, 10% of the elements, and 3 to 12% of render
+  time. Its gzipped HTML is slightly larger than per reference. The logic itself costs 0.4 µs at 10
+  nodes and 73 µs at 2000.
+- **Remounts.** Merged wrappers remounted an existing component in all three cases tested: a slot
+  going from one child to two, a Fragment going from one node to two, and a slot going from a
+  Fragment to a Fragment and a Card. None, per reference, and scopes only never remounted it.
+- **Accessibility tree.** In Chromium, all variants have identical node counts and role and name
+  sequences at 100, 500, and 2000 nodes. Building and fetching the full tree took 109 ms with no
+  wrappers, 123 ms per reference, and 119 ms merged at 2000 nodes.
+- **Parsers.** In Chromium and WebKit, a `div` wrapper inside `tbody`, `tr`, or `p` is moved out of
+  place by the HTML parser, and server markup then fails hydration with React error 418, so the root
+  re-renders on the client. Inside `ul` and `select`, the wrapper stays in place.
+
+### Limits
+
+- The numbers come from a desktop Mac with lightweight components. Real components carry more
+  markup, so the wrappers' share of the cost would be lower.
+- Firefox, the WebKit and Firefox accessibility trees, low-end devices, and real plans are
+  unmeasured. Playwright exposes no accessibility API for WebKit or Firefox, so those need a manual
+  VoiceOver or Accessibility Inspector check.
+- Mid-tier Android traces showing hydration overhead above about 10 ms on real plans, or
+  accessibility regressions in Safari or Firefox at scale, would justify revisiting the default.
 
 ## Appendix: illustrative adapters for other frameworks
 
