@@ -130,8 +130,8 @@ several scopes.
   one run. A Fragment inside it gets its own wrapper. Each of these references maps to a real node
   or run, so each has its own wrapper. Only the plan and the Experience share one, the plan wrapper.
 - **Many to many.** A Fragment rendered as several root elements is one wrapper, and one view,
-  click, and hover series. Fragments that cover the same run share one wrapper, and a Fragment
-  nested inside another gets its own wrapper inside the outer one. By default the plan wrapper
+  click, and hover series. Each Fragment gets its own wrapper, so a Fragment nested inside
+  another, or covering the same run, gets its own wrapper inside the outer one. By default the plan wrapper
   surrounds them all, so an Experience has one wrapper. Reports follow the scope-kind rules above.
   Two copies of the same plan, each with its own plan wrapper or attribution element, are separate
   occurrences.
@@ -186,8 +186,6 @@ flowchart LR
   node --> events
   events -->|"consent and profile allow it"| api
 ```
-
-The following sequence```
 
 The following sequence shows one view from detection to delivery. Only the first step differs between
 options.
@@ -272,13 +270,17 @@ A reference reaches the SDK by one of two paths, and both lead to the same inter
   Turning off optimization stops personalization and analytics delivery only. Wrappers, attributes,
   refs, the registry, and its subscriptions keep working, and the markup is unchanged. Turning off
   instrumentation makes attributes, refs, and registration inert and stops the renderer from
-  rendering wrappers, and it also stops optimization. In both states the application renders the
+  rendering wrappers, and it also stops optimization. Both switches are top-level configuration
+  options, set when the SDK is configured, so the SDK does not need to react to a change at
+  runtime. In both states the application renders the
   same content and surfaces no error. Direct `track*()` calls resolve as not accepted without
   throwing, so integrators add no conditionals around any carrier. A disabled state outranks
   per-element overrides, per-kind props, and consent.
 - **Session preview.** Session preview suppresses all events.
-- **Same markup everywhere.** The markup depends only on configuration. It does not differ between
-  Preview and production, or with a kill switch on or off.
+- **Same markup everywhere.** The markup is a deterministic function of the plan, the configuration,
+  and the props. Changing a prop, a setting, or a kill switch may change the markup, and the same
+  inputs always produce the same markup. It never depends on the environment, such as Preview or
+  production, or on hidden state.
 - **Failures are quiet.** A reference that cannot be resolved is skipped with a debug or warn log.
   It never throws and never changes what renders.
 
@@ -296,7 +298,8 @@ Every option follows these principles:
 - **Simple by default.** The default option wraps every reference and tracks every rendered
   Experience and Fragment for the least work. Components forward nothing, and the integrator opts
   out per kind of reference.
-- **Same markup everywhere.** Only explicit configuration changes the markup, never the environment.
+- **Same markup everywhere.** Configuration and props always produce predictable, deterministic
+  markup, and the environment never changes it.
 - **Control in exchange for ownership.** Each further option gives the integrator more control over
   markup and lifecycle in return for more application code, through the same configuration object,
   components, hooks, and `tracking` methods.
@@ -346,16 +349,20 @@ to them.
   elements around an entry, such as CSS child selectors or scripts that walk the DOM. If it does
   and the integrator owns it, change it and keep option 1; the default wrapper is then harmless. If
   it is third-party or another team's, look at options 2 to 4: option 2 works when a wrapper of the
-  right element satisfies that code, and options 3 and 4 add no element. Content editors place
+  right element satisfies that code, and options 3 to 5 add no element. Content editors place
   Fragments in slots, so the developer who owns that code does not choose where scope wrappers
   appear.
 - **Does the parent element accept a `div`?** A `div` is invalid inside `table`, `tbody`, `ul`,
-  `select`, SVG, and phrasing-only parents. If it is invalid there, use option 2 or options 3 and 4.
+  `select`, SVG, and phrasing-only parents. In `table`, `tbody`, `tr`, and `p`, the browser's parser
+  also moves a server-rendered `div` out of place, so hydration fails and React re-renders the root
+  on the client. `ul` and `select` keep the `div` in place but invalid. If the parent rejects a
+  `div`, use option 2 or options 3 to 5. Under a `table` slot, a row component needs both the slot
+  wrapper and its own component wrapper changed or off.
 - **Does a component depend on its exact slot children?** A slot wrapper, or a scope wrapper
   around a run of slot children, groups them into one child. A component that maps, filters, or counts its slot children, such as a
   carousel that treats each child as a slide, sees the run as one child. Declare the slot ungrouped
   once in the component's registration, instead of deciding at each use, and the Fragments in it use
-  options 3 and 4.
+  options 3 to 5.
 - **How many roots does the component render?** This matters only without a wrapper, where
   references attach to a node's roots. A component with one HTML root forwards attributes and a ref
   to it. A component with a fragment or several roots applies the same attributes to each root, or a
@@ -483,12 +490,15 @@ Use it when:
   `display: contents`, they do not affect flex or grid layout.
 - Components render roots of any shape, and any structure-sensitive code is the integrator's to
   change (see "Does the application contain structure-sensitive code?").
-- The wrapper has no role of its own, so it does not change the accessibility tree.
+- The wrapper has no role of its own. In Chromium's accessibility tree it does not appear, and the
+  tree is identical with and without wrappers. WebKit and Firefox accessibility trees are not
+  verified.
 
 Avoid it when:
 
 - Structure-sensitive code depends on the exact structure and cannot be changed. Use option 3 or 4.
-- The parent element rejects a `div`, such as `table`, `ul`, `select`, or SVG. Use option 2.
+- The parent element rejects a `div`, such as `table`, `ul`, `select`, or SVG. In `table`, `tbody`,
+  `tr`, and `p`, server-rendered markup also fails hydration. Use option 2.
 - A component maps, filters, or counts the children of a slot. Declare the slot ungrouped
   (option 2), or use option 3 or 4.
 - The extra elements themselves are unwanted. The default adds one element per reference, so a plan
@@ -509,7 +519,7 @@ a framework component.
 | `wrapper.displayContents`                               | `false` gives the wrapper its own box and semantics. Pair it with semantic elements such as `ul`, `li`, `table`, or `button`, because `display: contents` has caused accessibility-tree bugs on them, mostly in Safari. The SDK does not change it based on `as`. |
 | `wrapper` pass-through                                  | `className`, `id`, `style`, `aria-*`, and `data-*` attributes placed directly on the object. They reach the wrapper in every render state.                                                                                                                        |
 | `scope`                                                 | Configures Fragments, inline Fragments, and slots. An object, or a function of `{ scopes, parent, slot, kind }` that returns one. `kind` is `'fragment'`, `'inlineFragment'`, or `'slot'`.                                                                        |
-| `scope.wrapper`                                         | The reference's wrapper, with the same shape as `wrapper`. `false` leaves it unwrapped, which is the no-wrapper mode of options 3 and 4.                                                                                                                          |
+| `scope.wrapper`                                         | The reference's wrapper, with the same shape as `wrapper`. `false` leaves it unwrapped, which is the no-wrapper mode of options 3 to 5.                                                                                                                           |
 | `component`                                             | Configures `component` references. An object, or a function of `{ registration, parent, slot }` that returns `{ wrapper? }`. It has no tracking fields, because analytics does not report on components.                                                          |
 | Registration `wrapper`                                  | A field on a component's registration, with the same shape as `wrapper`. It is the default for every instance of that one component.                                                                                                                              |
 | `clickable`, `trackViews`, `trackHovers`, `trackClicks` | Renderer props that set tracking for the Experience and default it for every Fragment. A `scope` result can set the same fields to override them for one Fragment; they do not apply to slots or inline Fragments. `false` skips one interaction.                 |
@@ -1241,7 +1251,8 @@ every row, which is the reason the SDK keeps more than one.
 - With the default wrappers, an Experience is tracked through one element, and each Fragment through
   one more. A scope of several roots, text-only roots, or SVG roots is tracked
   through one element. Views and hovers across its roots form one session. The wrappers add no
-  layout box and, being roleless `div` elements, do not change the accessibility tree.
+  layout box and, being roleless `div` elements, do not change Chromium's accessibility tree.
+  Other engines are unverified.
 - Every option reaches the same delivery path, so consent, profile, and queue behavior are the same
   everywhere. A change to delivery applies to all options.
 - The optimization switch is enforced at the shared delivery path, not in each option, so every
@@ -1261,9 +1272,14 @@ every row, which is the reason the SDK keeps more than one.
   of a scope run.
 - The default markup grows with the plan. The renderer wraps every reference, so the added elements
   scale with the number of components, slots, and Fragments, not only with Experiences and
-  Fragments. Turning each kind off limits the cost. An
-  earlier spike measured a few nested wrappers in Chromium and WebKit only, so render and hydration
-  cost, HTML size, Firefox, and accessibility at scale are unmeasured.
+  Fragments. Turning each kind off limits the cost. A benchmark of synthetic plans in Chromium
+  on a desktop Mac measured it. At 500 nodes, one wrapper per reference added about 880 wrappers,
+  60% more elements, and 0.2 ms of hydration. At 2000 nodes it added about 3,400 wrappers, 1.1 ms of
+  hydration, and 2.7 ms of parse and layout. Gzipped HTML was not larger. WebKit showed the same
+  pattern, and the Chromium accessibility tree was identical. Firefox, WebKit and Firefox
+  accessibility trees, low-end devices, and real plans are unmeasured. Merging wrappers that cover
+  the same nodes would remove about a quarter of the wrappers and 3 to 12% of render time, and it
+  remounts subtrees when a slot gains a second child, so the ADR does not merge them.
 - Attribution is delivered as the Delivery API provides it. How much of it adjacent packages need,
   and what can be trimmed to limit HTML and memory size, is to be decided from real payloads.
 - Every option feeds one registry, so adjacent packages attach to elements the same way whichever
