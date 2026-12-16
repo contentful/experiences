@@ -37,7 +37,7 @@ reports only on Experiences and Fragments. This ADR concentrates on analytics.
   entity kind, variant, and optimization.
 - **Plan attribution** - The record of every reference in a plan, keyed by reference key. Each node
   also carries its own attribution: the scopes it belongs to, the scopes it is the top-level node
-  of, and its own reference.
+  of, its own reference, and the reference of the slot it sits in directly.
 - **Plan occurrence** - One rendered instance of a plan on a page. Two copies of the same plan are
   separate occurrences.
 - **Registry** - The SDK's record of which elements stand for which references. Analytics and
@@ -326,8 +326,12 @@ the markup of every example shows each wrapper its configuration produces, inclu
 slots and `component`s.
 
 Components obtain their carriers from `useExperienceNode()`, which returns `trackingAttributes`,
-`trackingRef`, `getTrackingRef(key)`, and the node's `attribution`. The carriers are empty for a
-reference the renderer wraps. The hook accepts the same `trackViews`, `trackHovers`, `trackClicks`, and
+`trackingRef`, `getTrackingRef(key)`, and the node's `attribution`. A node's carriers hold the
+references it is responsible for when the renderer does not wrap them: its own `component`
+reference, the scopes it is the top-level node of, and the slot it sits in directly. An unwrapped
+slot has no element of its own, so each of its direct children carries the slot's key, and all of
+them resolve to the same slot reference. A reference the renderer wraps is absent from the carriers.
+Analytics ignores slot and `component` references, and adjacent packages read all of them. The hook accepts the same `trackViews`, `trackHovers`, `trackClicks`, and
 `clickable` overrides as the renderer.
 
 `getTrackingRef(key)` takes a root key, not a scope key. The integrator chooses it, and it need not
@@ -352,8 +356,8 @@ to them.
   carousel that treats each child as a slide, sees the run as one child. Declare the slot ungrouped
   once in the component's registration, instead of deciding at each use, and the Fragments in it use
   options 3 and 4.
-- **How many roots does the component render?** This matters only without a scope wrapper, where
-  tracking attaches to a node's roots. A component with one HTML root forwards attributes and a ref
+- **How many roots does the component render?** This matters only without a wrapper, where
+  references attach to a node's roots. A component with one HTML root forwards attributes and a ref
   to it. A component with a fragment or several roots applies the same attributes to each root, or a
   keyed ref to each root. A text-only root can carry neither. A portal root takes a ref but no
   attributes.
@@ -697,8 +701,10 @@ Avoid it when:
 Pass `wrapper={false}` to render no plan wrapper, `scope={{ wrapper: false }}` to render no Fragment
 or slot wrappers, and `component={{ wrapper: false }}` to render no component wrappers. The
 integrator places the plan's `trackingAttributes` on an element it already
-renders, and components apply their node's `trackingAttributes` to their roots. The settings are
-independent. Leave `scope` at its default and the renderer still wraps Fragments, which resolve
+renders, and components apply their node's `trackingAttributes` to their roots. Those attributes
+carry each reference the node is responsible for, so a node's root carries its own `component`
+reference, the Fragments it tops, and an unwrapped parent slot's reference. The plan's attributes
+carry the Experience, so the top-level node's attributes omit it. The settings are independent. Leave `scope` at its default and the renderer still wraps Fragments, which resolve
 their keys against the integrator's element.
 
 ```tsx
@@ -707,7 +713,12 @@ import type { Config } from '@contentful/experiences-react';
 import { ExperienceRenderer, useExperienceNode } from '@contentful/experiences-react/client';
 
 function Page({ content }: PageProps) {
-  return <main className="page">{content}</main>;
+  const { trackingAttributes } = useExperienceNode();
+  return (
+    <main className="page" {...trackingAttributes}>
+      {content}
+    </main>
+  );
 }
 
 function Banner({ title, actions }: BannerProps) {
@@ -720,8 +731,8 @@ function Banner({ title, actions }: BannerProps) {
   );
 }
 
-// Button applies its `trackingAttributes` to its `button` the same way. Hero roots no
-// Fragment, so its attributes would be empty and it does not need to apply them.
+// Hero and Button apply their `trackingAttributes` to their roots the same way. Every component
+// applies them, because each has its own `component` reference.
 const config: Config = {
   experienceTemplates: { page: Page },
   components: { Hero, Banner, Button },
@@ -745,17 +756,21 @@ const config: Config = {
 ```html
 <!-- Rendered output -->
 <div class="shell" data-ctfl-attribution="{…}" data-ctfl-refs="experience">
-  <main class="page">
-    <section class="hero">…</section>
-    <aside class="banner" data-ctfl-refs="fragment-1">
+  <main class="page" data-ctfl-refs="template-1">
+    <section class="hero" data-ctfl-refs="slot-1 component-1">…</section>
+    <aside class="banner" data-ctfl-refs="slot-1 fragment-1 component-2">
       <h2>…</h2>
-      <button class="cta" data-ctfl-refs="fragment-2">…</button>
+      <button class="cta" data-ctfl-refs="slot-2 fragment-2 component-3">…</button>
     </aside>
   </main>
 </div>
 ```
 
-A component with several roots spreads the same `trackingAttributes` on each root.
+A component with several roots spreads the same `trackingAttributes` on each root. `slot-1` appears
+on both children of the `content` slot, because the unwrapped slot has no element. The Web SDK finds
+every referenced element through these attributes, so adjacent packages reach `main`, `section`,
+`aside`, and `button` through the registry. Analytics uses only `experience`, `fragment-1`, and
+`fragment-2`.
 
 Use it when:
 
@@ -765,6 +780,8 @@ Use it when:
 - Markup produced on the server must carry tracking attributes. Attributes survive in the HTML
   without client React, unlike a ref (see option 4).
 - A component renders several roots. The same attributes apply to each.
+- An adjacent package needs to reach the elements of every reference, and attributes make them
+  discoverable without any call.
 
 Avoid it when:
 
@@ -782,19 +799,22 @@ Avoid it when:
 ### 4. No wrapper, a ref on the rendered element
 
 With `wrapper={false}`, `scope={{ wrapper: false }}`, and `component={{ wrapper: false }}`, and no
-`trackingAttributes` placed on any element, `trackingRef` registers each root through
-`tracking.enableElement()` with the node's scope as `data`. It adds no data attributes and clears the
-registration on unmount. `trackViews`, `trackHovers`, and `trackClicks` set to `false` skip one
+`trackingAttributes` placed on any element, `trackingRef` registers each root in the registry with
+the node's references: its own `component` reference, the Fragments and Experience it tops, and an
+unwrapped parent slot. Analytics reads the scopes among them. It adds no data attributes and clears
+the registration on unmount. `trackViews`, `trackHovers`, and `trackClicks` set to `false` skip one
 interaction. `clickable` counts clicks on a non-semantic element. A component with several roots
 applies `getTrackingRef(key)` to each root, with a root key of the integrator's choosing, different
-for each root of that component and stable across renders. Every root reports the node's one scope.
+for each root of that component and stable across renders. Every root carries all of the node's
+references.
 
 ```tsx
 /* Application code */
 import type { Config } from '@contentful/experiences-react';
 import { ExperienceRenderer, useExperienceNode } from '@contentful/experiences-react/client';
 
-// Page is the Experience's top-level node, so its root is the Experience's tracked element.
+// Page is the Experience's top-level node, so its root is the Experience's tracked element and also
+// carries the page's own reference.
 function Page({ content }: PageProps) {
   const { trackingRef } = useExperienceNode();
   return (
@@ -819,7 +839,7 @@ function Banner({ title, actions }: BannerProps) {
   );
 }
 
-// Button applies its `trackingRef` to its `button` the same way.
+// Hero and Button apply their `trackingRef` to their roots the same way.
 const config: Config = {
   experienceTemplates: { page: Page },
   components: { Hero, Banner, Button },
@@ -846,15 +866,25 @@ const config: Config = {
 </main>
 ```
 
-The markup carries no `data-ctfl-*` attributes. Each root is registered with `tracking.enableElement()`
-for its scope: the `main` for the Experience, the `aside` and `div` for `promo`, and the `button`
-for `cta`.
+The markup carries no `data-ctfl-*` attributes. Each root is registered in the registry with the
+references it carries:
+
+| Element        | References                            |
+| -------------- | ------------------------------------- |
+| `main`         | `experience`, `template-1`            |
+| `section.hero` | `slot-1`, `component-1`               |
+| `aside`, `div` | `slot-1`, `fragment-1`, `component-2` |
+| `button`       | `slot-2`, `fragment-2`, `component-3` |
+
+Analytics reads `experience`, `fragment-1`, and `fragment-2`. Adjacent packages read all of them,
+and they reach each element through the registry without any attribute.
 
 Use it when:
 
 - Code that cannot be changed enumerates, clones, or strips `data-*` attributes, so the SDK's
   attributes would not survive.
 - The markup must stay free of SDK attributes.
+- An adjacent package needs to reach the elements of every reference without any attribute.
 - The tracked element is a component that forwards `ref` but not rest props.
 - The integrator wants per-element opt-in with the global automatic settings off, or per-element
   options that change after mount. The ref registers through `tracking.enableElement()`, which does
@@ -899,7 +929,7 @@ function PromoCard({ title, children }: PromoCardProps) {
   );
 }
 
-// Button applies its `trackingRef` to its `button` the same way.
+// Page, Hero, and Button apply their `trackingRef` to their roots the same way.
 const config: Config = {
   experienceTemplates: { page: Page },
   components: { Hero, Banner, Button },
@@ -927,8 +957,11 @@ const config: Config = {
 </div>
 ```
 
-The plan wrapper still tracks the Experience. The `aside` and the `button` carry no attributes and
-are registered through their refs for `promo` and `cta`.
+The plan wrapper still carries the Experience. No other element carries attributes. The refs register
+`main` for `template-1`, `section.hero` for `slot-1` and `component-1`, the `aside` for `slot-1`,
+`fragment-1`, and `component-2`, and the `button` for `slot-2`, `fragment-2`, and `component-3`. The
+`aside` carries `Banner`'s references, because `Banner` is the registered node and `PromoCard`
+renders the element that stands for it. Adjacent packages reach these elements through the registry.
 
 The hook returns both carriers. Use `trackingRef` for a single element the component renders and
 owns. Use `trackingAttributes` when the element is server-rendered or its component forwards rest
@@ -939,6 +972,7 @@ Use it when:
 - The tracked element is rendered below the registered component, such as inside a design-system
   component or a deep child.
 - The node's attribution is needed outside JSX, for example for a prop, a hook, or an effect.
+- An adjacent package needs the element a design-system component renders for a node.
 
 Avoid it when:
 
