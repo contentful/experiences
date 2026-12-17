@@ -515,10 +515,10 @@ a framework component.
 | Prop or field                                           | Effect                                                                                                                                                                                                                                                            |
 | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `wrapper`                                               | Configures the plan wrapper. An object with the fields below, or `false` for no plan wrapper.                                                                                                                                                                     |
-| `wrapper.as`                                            | The wrapper element: any HTML element that can have children, or a component that forwards the wrapper's attributes, children, and ref to its root. A component also receives `scopes`, the scopes the wrapper represents.                                        |
+| `wrapper.as`                                            | The wrapper element: any HTML element that can have children, or a component that forwards the wrapper's attributes, children, and ref to its root. A component also receives `reference`, the reference the wrapper represents.                                  |
 | `wrapper.displayContents`                               | `false` gives the wrapper its own box and semantics. Pair it with semantic elements such as `ul`, `li`, `table`, or `button`, because `display: contents` has caused accessibility-tree bugs on them, mostly in Safari. The SDK does not change it based on `as`. |
 | `wrapper` pass-through                                  | `className`, `id`, `style`, `aria-*`, and `data-*` attributes placed directly on the object. They reach the wrapper in every render state.                                                                                                                        |
-| `scope`                                                 | Configures Fragments, inline Fragments, and slots. An object, or a function of `{ scopes, parent, slot, kind }` that returns one. `kind` is `'fragment'`, `'inlineFragment'`, or `'slot'`.                                                                        |
+| `scope`                                                 | Configures Fragments, inline Fragments, and slots. An object, or a function of `{ reference, parent, slot }` that returns one. `reference.kind` is `'ExperienceFragment'`, `'InlineExperienceFragment'`, or `'Slot'`.                                             |
 | `scope.wrapper`                                         | The reference's wrapper, with the same shape as `wrapper`. `false` leaves it unwrapped, which is the no-wrapper mode of options 3 to 5.                                                                                                                           |
 | `component`                                             | Configures `component` references. An object, or a function of `{ registration, parent, slot }` that returns `{ wrapper? }`. It has no tracking fields, because analytics does not report on components.                                                          |
 | Registration `wrapper`                                  | A field on a component's registration, with the same shape as `wrapper`. It is the default for every instance of that one component.                                                                                                                              |
@@ -540,9 +540,9 @@ that slot's own wrapper and the wrappers of the Fragments in it are off. A regis
 applies wins, and it replaces the lower ones whole, with no field-level merge: the result of a
 `component` function, then the `component` object, then the registration's `wrapper`, then the
 default. The `scope` function runs once per reference. It receives metadata, not content: a scope's
-`entityKind`, `entityId`, `entityKindId`, or `variantId`, the parent registration, the slot name,
-and the kind of reference. Decisions that depend on a node's content belong in the component, which
-reads its scopes from `useExperienceNode()`.
+`entityKind`, `entityId`, `entityKindId`, or `variantId`, the parent registration, and the slot
+name, all on the `reference` it receives. Decisions that depend on a node's content belong in the
+component, which reads its scopes from `useExperienceNode()`.
 
 A configuration object applies to every reference of its kinds, so here it wraps the two slots as
 well as the two Fragments. The component wrappers keep their default.
@@ -636,12 +636,11 @@ const config: Config = {
 <ExperienceRenderer
   experience={plan}
   config={config}
-  scope={({ scopes }) => {
-    const fragment = scopes.find((scope) => scope.entityKind === 'ExperienceFragment');
-    return fragment?.entityId === 'promo'
+  scope={({ reference }) =>
+    reference.kind === 'ExperienceFragment' && reference.entityId === 'promo'
       ? { wrapper: { as: 'section', className: 'promo' }, trackClicks: false }
-      : {};
-  }}
+      : {}
+  }
 />;
 ```
 
@@ -1007,7 +1006,7 @@ import {
   ExperienceNode,
   groupScopeRuns,
   resolveNodeProps,
-  type ScopeRunItem,
+  type ReferenceRunItem,
 } from '@contentful/experiences-react/custom-renderer';
 import type { ReactNode } from 'react';
 
@@ -1023,13 +1022,13 @@ function ManagedExperience({ plan, config }: ManagedExperienceProps) {
 }
 
 // `groupScopeRuns` returns the sibling list as nodes and nested runs.
-function renderItems(items: ScopeRunItem[], config: Config): ReactNode {
+function renderItems(items: ReferenceRunItem[], config: Config): ReactNode {
   return items.map((item, index) => {
     if (item.kind === 'run') {
       return (
         <div
           key={item.key}
-          {...resolveExperienceTrackingAttributes({ roots: item.scopes })}
+          {...resolveExperienceTrackingAttributes(item.reference)}
           style={{ display: 'contents' }}
         >
           {renderItems(item.items, config)}
@@ -1156,7 +1155,7 @@ const experiences = useExperiences();
 // Browser application with the UMD bundle: the global exposes the SDK class.
 const experiences = new window.ContentfulExperiences({ spaceId, environmentId, delivery });
 
-// Element-based: no attributes needed. `data` is a scope from `plan.attribution.scopes`.
+// Element-based: no attributes needed. `data` is a scope from `plan.attribution.references`.
 experiences.tracking.enableElement('views', bannerElement, { data: promoScope });
 experiences.tracking.enableElement('views', buttonElement, { data: ctaScope });
 experiences.tracking.clearElement('views', bannerElement);
