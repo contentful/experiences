@@ -4,9 +4,5 @@ export type { ResolverConfig, ResolveExperienceOptions } from './resolve-experie
 export { createDebugLogger } from './debug-logger.js';
 export type { DebugLogger } from './debug-logger.js';
 export { applyTokenResolver, resolveDesignProperties } from './design-properties.js';
-export {
-  getTrackingAttributes,
-  TRACKING_CLICKABLE_ATTRIBUTE,
-  TRACKING_SCOPES_ATTRIBUTE,
-} from './tracking-attributes.js';
-export type { TrackingAttributes } from './tracking-attributes.js';
+export { groupReferenceRuns } from './group-reference-runs.js';
+export type { ReferenceRun, ReferenceRunItem } from './group-reference-runs.js';

@@ -256,8 +256,8 @@ export interface PortableRegistration {
  */
 export interface PortableRenderNode {
   /**
-   * Reportable scopes this node belongs to. Present only when the plan carries
-   * a usable source map and the node's id is in it.
+   * The references this node belongs to. Present only when the plan carries a
+   * usable source map and the node's id is in it.
    */
   attribution?: NodeAttribution;
   /**
@@ -285,20 +285,38 @@ export interface PortableRenderNode {
 }
 
 /**
- * One rendered occurrence of an Experience or persisted Fragment. Field names
- * follow the ExO event shape, so it stays structurally assignable to the
- * runtime's interaction-event builder args. Resolved scopes always have a
- * `variantId`: the selected variant, or `default` when no variant ID is available.
- * Other unavailable selection fields are omitted.
+ * What a reference stands for. The names are the source-map layer kinds, so a
+ * kind read from Delivery needs no translation.
  */
-export interface ScopeAttribution {
-  /** Opaque, plan-local occurrence key. Never parse it. */
+export type ReferenceKind =
+  | 'Experience'
+  | 'ExperienceFragment'
+  | 'InlineExperienceFragment'
+  | 'ExperienceTemplate'
+  | 'Component'
+  | 'Slot';
+
+interface ReferenceBase {
+  /** Opaque, deterministic, plan-local key. Never parse it. */
   key: string;
+  kind: ReferenceKind;
+  /** The layer id: the definition id, or the slot name. */
+  id: string;
+}
+
+/**
+ * An occurrence of an Experience or persisted Fragment. Field names follow the
+ * ExO event shape, so it stays structurally assignable to the runtime's
+ * interaction-event builder args. Resolved references always have a `variantId`:
+ * the selected variant, or `default` when no variant ID is available. Other
+ * unavailable selection fields are omitted.
+ */
+export interface ExperienceReference extends ReferenceBase {
+  kind: 'Experience' | 'ExperienceFragment';
   entityId: string;
-  entityKind: 'Experience' | 'ExperienceFragment';
   entityKindId?: string;
   optimizationId?: string;
-  variantId?: string;
+  variantId: string;
   variantIndex?: number;
   parentExperienceId?: string;
   /** Selected variant of the root Experience. Omitted on the Experience itself. */
@@ -306,19 +324,56 @@ export interface ScopeAttribution {
   entryIds?: string[];
 }
 
-/** A node's own view of the scopes it belongs to. Plain data, safe to serialize. */
-export interface NodeAttribution {
-  /** Every reportable scope the node belongs to, outer to inner. Shared with `plan.attribution.scopes` and frozen. */
-  scopes: ScopeAttribution[];
-  /** The scopes this node is a top-level node of, i.e. its parent is not in them. */
-  roots: ScopeAttribution[];
-  /** Entries this node's own content properties are bound to. */
+/**
+ * A coded or composed Component or Experience Template. `nodeId` is the plan
+ * node's id and is present only when a node owns the reference. A composed layer
+ * that no node owns has none.
+ */
+export interface NodeReference extends ReferenceBase {
+  kind: 'ExperienceTemplate' | 'Component';
+  nodeId?: string;
   entryIds?: string[];
 }
 
-/** Occurrence-keyed lookup of every reportable scope in a plan. */
+/** An inline Fragment or a Slot. They carry identity only. */
+export interface IdentityReference extends ReferenceBase {
+  kind: 'InlineExperienceFragment' | 'Slot';
+}
+
+/**
+ * The record core creates for one thing in a plan. A plain, open object: core
+ * serializes whole records and consumers ignore fields they do not know.
+ */
+export type ReferenceAttribution = ExperienceReference | NodeReference | IdentityReference;
+
+/**
+ * A node's own view of the references it belongs to, as keys into
+ * `plan.attribution.references`. Records live only on the plan, so a serialized
+ * plan carries each one once.
+ */
+export interface NodeAttribution {
+  /** Every reference the node is in, outermost first. */
+  keys: string[];
+  /**
+   * The references the node is top-level of: its chain minus its parent's chain,
+   * minus the outermost Experience. Its own reference, its parent slot and the
+   * runs it starts.
+   */
+  roots: string[];
+  /** The keys of the node's own slots by slot name, including empty slots. */
+  slots: Record<string, string>;
+}
+
+/** Key-addressed lookup of every reference in a plan. */
 export interface PlanAttribution {
-  scopes: Record<string, ScopeAttribution>;
+  references: Record<string, ReferenceAttribution>;
+  /** Key of the outermost Experience, the plan's own reference. */
+  experience?: string;
+  /**
+   * The resolved `experienceId` plus the variants selected per layer, computed
+   * once at resolve time. Absent when the payload carried no `experienceId`.
+   */
+  identity?: string;
 }
 
 /** Recognized upstream field-resolution information copied from the Delivery payload. */
@@ -350,7 +405,7 @@ export interface PortableRenderPlan {
   debug: boolean;
   /** Present only when the fetch requested the `sourceMap` extension. */
   sourceMap?: ExperienceSourceMap;
-  /** Reportable scopes resolved from `sourceMap`. Absent when there is no usable map. */
+  /** References resolved from `sourceMap`. Absent when there is no usable map. */
   attribution?: PlanAttribution;
   /** Present only when XDA returned a nonempty profile id for this Experience. */
   personalization?: {
