@@ -1,17 +1,24 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   EXPERIENCE_SOURCE_MAP,
   FRAGMENT_SOURCE_MAP,
   LANDING_SOURCE_MAP,
 } from './attribution.fixtures';
-import { REPEATED_FRAGMENT_PAYLOAD } from './attribution-probe.fixtures';
+import {
+  CODED_TEMPLATE_PAYLOAD,
+  COMPOSED_TEMPLATE_PAYLOAD,
+  EMPTY_COMPOSED_SLOT_PAYLOAD,
+  REPEATED_FRAGMENT_PAYLOAD,
+} from './attribution-probe.fixtures';
 import { resolveExperience } from './resolve-experience';
 import type {
   ExperienceNode,
   ExperiencePayload,
   ExperienceSourceMap,
   PortableRenderNode,
+  PortableRenderPlan,
+  ReferenceAttribution,
 } from './types';
 
 const config = { components: {} };
@@ -30,8 +37,12 @@ function node(id: string | undefined, slots?: Record<string, ExperienceNode[]>):
   } as ExperienceNode;
 }
 
-function payloadOf(nodes: ExperienceNode[]): ExperiencePayload {
-  return { sys: { type: 'Experience' }, nodes } as unknown as ExperiencePayload;
+function payloadOf(nodes: ExperienceNode[], sourceMap?: unknown, id?: string): ExperiencePayload {
+  return {
+    sys: { type: 'Experience', ...(id === undefined ? {} : { id }) },
+    nodes,
+    ...(sourceMap === undefined ? {} : { extensions: { sourceMap } }),
+  } as unknown as ExperiencePayload;
 }
 
 async function resolve(nodes: ExperienceNode[], sourceMap: unknown) {
@@ -53,39 +64,84 @@ function find(nodes: PortableRenderNode[], nodeId: string): PortableRenderNode {
   for (const n of nodes) {
     if (n.nodeId === nodeId) return n;
     for (const children of Object.values(n.slots)) {
-      const hit = children.find((c) => c.nodeId === nodeId) ?? undefined;
+      const hit = children.find((c) => c.nodeId === nodeId);
       if (hit) return hit;
     }
   }
   throw new Error(`node ${nodeId} not found`);
 }
 
-describe('scope attribution', () => {
+/** The records of every reference a node is in, outermost first. */
+function refsOf(plan: PortableRenderPlan, n: PortableRenderNode): ReferenceAttribution[] {
+  return n.attribution!.keys.map((key) => plan.attribution!.references[key]!);
+}
+
+function refOf(
+  plan: PortableRenderPlan,
+  n: PortableRenderNode,
+  match: (ref: ReferenceAttribution) => boolean
+): ReferenceAttribution | undefined {
+  return refsOf(plan, n).find(match);
+}
+
+function ownRef(plan: PortableRenderPlan, n: PortableRenderNode) {
+  return refOf(plan, n, (ref) => 'nodeId' in ref && ref.nodeId === n.nodeId);
+}
+
+function definingKindId(plan: PortableRenderPlan): string | undefined {
+  const [fragment] = referencesOfKind(plan, 'ExperienceFragment');
+  return (fragment as { entityKindId?: string } | undefined)?.entityKindId;
+}
+
+function referencesOfKind(plan: PortableRenderPlan, kind: ReferenceAttribution['kind']) {
+  return Object.values(plan.attribution!.references).filter((ref) => ref.kind === kind);
+}
+
+describe('reference attribution', () => {
   it('attributes a personalized Experience with its variant fields', async () => {
     const plan = await resolve([node('node1-1'), node('node1-2')], EXPERIENCE_SOURCE_MAP);
 
-    const [scope] = plan.nodes[0]!.attribution!.scopes;
-    expect(scope).toMatchObject({
+    const [experience] = refsOf(plan, plan.nodes[0]!);
+    expect(experience).toMatchObject({
+      kind: 'Experience',
+      id: 'experience1',
       entityId: 'experience1',
-      entityKind: 'Experience',
       entityKindId: 'page',
       variantId: 'variant1',
       variantIndex: 1,
       optimizationId: 'optimization1',
     });
-    expect(scope).not.toHaveProperty('parentExperienceId');
-    expect(scope).not.toHaveProperty('parentVariantId');
+    expect(experience).not.toHaveProperty('entityKind');
+    expect(experience).not.toHaveProperty('parentExperienceId');
+    expect(experience).not.toHaveProperty('parentVariantId');
   });
 
-  it('puts sibling nodes of one Experience in a single occurrence', async () => {
+  it('puts sibling nodes of one Experience in a single plan reference', async () => {
     const plan = await resolve([node('node1-1'), node('node1-2')], EXPERIENCE_SOURCE_MAP);
 
-    const [a, b] = plan.nodes.map((n) => n.attribution!.scopes[0]!.key);
+    const [a, b] = plan.nodes.map((n) => n.attribution!.keys[0]);
     expect(a).toBe(b);
-    expect(Object.keys(plan.attribution!.scopes)).toEqual([a]);
+    expect(plan.attribution!.experience).toBe(a);
+    expect(referencesOfKind(plan, 'Experience').map((ref) => ref.key)).toEqual([a]);
   });
 
-  it('keeps slot names distinct and scope keys safe for space-separated DOM attributes', async () => {
+  it('keeps one Experience key when an unattributed sibling sits between attributed ones', async () => {
+    const plan = await resolve(
+      [node('node1-1'), node('not-in-map'), node('node1-2')],
+      EXPERIENCE_SOURCE_MAP
+    );
+
+    const [first, , last] = plan.nodes;
+    expect(first!.attribution!.keys[0]).toBe(last!.attribution!.keys[0]);
+    expect(plan.attribution!.experience).toBe(first!.attribution!.keys[0]);
+    expect(referencesOfKind(plan, 'Experience')).toHaveLength(1);
+    for (const n of [first!, last!]) {
+      expect(n.attribution!.roots).not.toContain(plan.attribution!.experience);
+      expect(n.attribution!.keys).toContain(plan.attribution!.experience);
+    }
+  });
+
+  it('keeps slot names distinct and keys safe for space-separated DOM attributes', async () => {
     const plan = await resolve(
       [
         node('unmapped-parent', {
@@ -98,24 +154,64 @@ describe('scope attribution', () => {
       FRAGMENT_SOURCE_MAP
     );
 
-    const keys = Object.keys(plan.attribution!.scopes);
-    expect(keys).toHaveLength(8);
+    // One shared Experience, then a template, slot, Fragment and own Component per copy.
+    const keys = Object.keys(plan.attribution!.references);
+    expect(keys).toHaveLength(17);
     expect(keys.every((key) => !/[\s\p{Cc}]/u.test(key))).toBe(true);
-    expect(new Set(keys).size).toBe(8);
+    expect(new Set(keys).size).toBe(17);
     expect(keys.some((key) => key.includes('slot%20name'))).toBe(true);
     expect(keys.some((key) => key.includes('slot%2520name'))).toBe(true);
     expect(keys.some((key) => key.includes('slot%2Fname'))).toBe(true);
     expect(keys.some((key) => key.includes('slot%00name'))).toBe(true);
   });
 
-  it('attributes a Fragment with its parent Experience, and puts the node in both scopes', async () => {
+  it('gives an owner node a Slot reference per slot, including empty ones, with safe keys', async () => {
+    const sourceMap = {
+      ...LANDING_SOURCE_MAP,
+      layers: [...LANDING_SOURCE_MAP.layers, { kind: 'Slot', id: 'two words' }],
+      nodes: {
+        ...LANDING_SOURCE_MAP.nodes,
+        child: { layers: [11, 6, 5, 2, 1, 0], contentProperties: [] },
+      },
+    };
+    const plan = await resolve(
+      [node('node-3-2', { 'two words': [node('child')], empty: [] })],
+      sourceMap
+    );
+
+    const owner = plan.nodes[0]!;
+    const { slots } = owner.attribution!;
+    expect(Object.keys(slots)).toEqual(['empty', 'two words']);
+    expect(Object.values(slots).every((key) => !/\s/.test(key))).toBe(true);
+    expect(plan.attribution!.references[slots.empty!]).toEqual({
+      key: slots.empty,
+      kind: 'Slot',
+      id: 'empty',
+    });
+    expect(plan.attribution!.references[slots['two words']!]).toMatchObject({
+      kind: 'Slot',
+      id: 'two words',
+    });
+    const child = find(plan.nodes, 'child');
+    expect(child.attribution!.roots).toEqual([slots['two words']]);
+    expect(owner.attribution!.keys).not.toContain(slots['two words']);
+  });
+
+  it('attributes a Fragment with its parent Experience, and puts the node in every layer', async () => {
     const plan = await resolve([node('node2-1')], FRAGMENT_SOURCE_MAP);
 
-    const { scopes, roots } = plan.nodes[0]!.attribution!;
-    expect(scopes.map((s) => s.entityKind)).toEqual(['Experience', 'ExperienceFragment']);
-    expect(scopes[1]).toMatchObject({
+    const refs = refsOf(plan, plan.nodes[0]!);
+    expect(refs.map((ref) => ref.kind)).toEqual([
+      'Experience',
+      'ExperienceTemplate',
+      'Slot',
+      'ExperienceFragment',
+      'Component',
+    ]);
+    expect(refs[3]).toMatchObject({
+      kind: 'ExperienceFragment',
+      id: 'fragment2',
       entityId: 'fragment2',
-      entityKind: 'ExperienceFragment',
       entityKindId: 'demo-hero',
       variantId: 'variant2',
       variantIndex: 1,
@@ -123,17 +219,18 @@ describe('scope attribution', () => {
       parentExperienceId: 'experience2',
       parentVariantId: 'default',
     });
-    expect(roots).toHaveLength(2);
+    expect(plan.nodes[0]!.attribution!.roots).toEqual(refs.slice(1).map((ref) => ref.key));
   });
 
   it('uses default as the baseline variant without optimization selection data', async () => {
     const plan = await resolve([node('node2-1')], FRAGMENT_SOURCE_MAP);
 
-    const experience = plan.nodes[0]!.attribution!.scopes[0]!;
+    const [experience] = refsOf(plan, plan.nodes[0]!);
     expect(experience).toEqual({
-      key: experience.key,
+      key: experience!.key,
+      kind: 'Experience',
+      id: 'experience2',
       entityId: 'experience2',
-      entityKind: 'Experience',
       entityKindId: 'page',
       variantId: 'default',
     });
@@ -172,17 +269,19 @@ describe('scope attribution', () => {
         },
       };
       const plan = await resolve([node('outer', { children: [node('inner')] })], sourceMap);
-      const [root, outer, inner] = plan.nodes[0]!.slots.children![0]!.attribution!.scopes;
+      const innerNode = plan.nodes[0]!.slots.children![0]!;
+      const byId = (id: string) => refOf(plan, innerNode, (ref) => ref.id === id);
 
-      expect(root).toMatchObject({ entityId: 'root', variantId: rootVariant });
-      expect(root).not.toHaveProperty('parentExperienceId');
-      expect(root).not.toHaveProperty('parentVariantId');
-      expect(outer).toMatchObject({
+      expect(byId('root')).toMatchObject({ entityId: 'root', variantId: rootVariant });
+      expect(byId('root')).not.toHaveProperty('parentExperienceId');
+      expect(byId('root')).not.toHaveProperty('parentVariantId');
+      expect(byId('outer')).toMatchObject({
         entityId: 'outer',
         variantId: fragmentVariant,
         parentExperienceId: 'root',
         parentVariantId: rootVariant,
       });
+      const inner = byId('inner');
       expect(inner).toMatchObject({
         entityId: 'inner',
         variantId: 'default',
@@ -191,9 +290,7 @@ describe('scope attribution', () => {
       });
       expect(inner).not.toHaveProperty('optimizationId');
       expect(inner).not.toHaveProperty('variantIndex');
-      expect(
-        JSON.parse(JSON.stringify(plan)).nodes[0].slots.children[0].attribution.scopes[2]
-      ).toEqual(inner);
+      expect(JSON.parse(JSON.stringify(plan)).attribution.references[inner!.key]).toEqual(inner);
     }
   );
 
@@ -202,86 +299,181 @@ describe('scope attribution', () => {
     const selectedRoot = fragmentMapWithVariants([1], [0]);
     const first = await resolve([node('node2-1')], selectedRoot);
     const second = await resolve([node('node2-1')], unknownRoot);
+    const fragment = (plan: PortableRenderPlan) => referencesOfKind(plan, 'ExperienceFragment')[0];
 
-    expect(first.nodes[0]!.attribution!.scopes[1]).toHaveProperty('parentVariantId', 'variant2');
-    expect(second.nodes[0]!.attribution!.scopes[1]).toHaveProperty(
-      'parentExperienceId',
-      'experience2'
-    );
-    expect(second.nodes[0]!.attribution!.scopes[1]).toHaveProperty('parentVariantId', 'default');
-    expect(second.nodes[0]!.attribution!.scopes[0]).toHaveProperty('variantId', 'default');
+    expect(fragment(first)).toHaveProperty('parentVariantId', 'variant2');
+    expect(fragment(second)).toHaveProperty('parentExperienceId', 'experience2');
+    expect(fragment(second)).toHaveProperty('parentVariantId', 'default');
+    expect(referencesOfKind(second, 'Experience')[0]).toHaveProperty('variantId', 'default');
   });
 
   it.each([undefined, [], [99], [-1], ['bad'], 'bad'])(
-    'always sets default for scopes with unavailable variant references (%j)',
+    'always sets default for references with unavailable variant references (%j)',
     async (variants) => {
-      const sourceMap = fragmentMapWithVariants(variants);
-      const plan = await resolve([node('node2-1')], sourceMap);
-      const [experience, fragment] = plan.nodes[0]!.attribution!.scopes;
+      const plan = await resolve([node('node2-1')], fragmentMapWithVariants(variants));
 
-      expect(experience).toHaveProperty('variantId', 'default');
-      expect(fragment).toMatchObject({ variantId: 'default', parentVariantId: 'default' });
+      expect(referencesOfKind(plan, 'Experience')[0]).toHaveProperty('variantId', 'default');
+      expect(referencesOfKind(plan, 'ExperienceFragment')[0]).toMatchObject({
+        variantId: 'default',
+        parentVariantId: 'default',
+      });
     }
   );
 
   it.each([null, '', undefined])(
     'falls back to default when a variant row has no ID (%j)',
     async (variantId) => {
-      const sourceMap = {
-        ...fragmentMapWithVariants([0]),
-        variants: [{ variantId }],
-      };
+      const sourceMap = { ...fragmentMapWithVariants([0]), variants: [{ variantId }] };
       const plan = await resolve([node('node2-1')], sourceMap);
-      const [experience, fragment] = plan.nodes[0]!.attribution!.scopes;
 
-      expect(experience).toHaveProperty('variantId', 'default');
-      expect(fragment).toMatchObject({ variantId: 'default', parentVariantId: 'default' });
+      expect(referencesOfKind(plan, 'Experience')[0]).toHaveProperty('variantId', 'default');
+      expect(referencesOfKind(plan, 'ExperienceFragment')[0]).toMatchObject({
+        variantId: 'default',
+        parentVariantId: 'default',
+      });
     }
   );
 
-  it('walks through inline fragments without reporting them', async () => {
+  it('references inline Fragments and Slots with identity only', async () => {
     const plan = await resolve(
       [node('node-3-1'), node('node-3-2', { children: [node('node-3-3')] })],
       LANDING_SOURCE_MAP
     );
 
-    for (const scopes of [
-      plan.nodes[0]!.attribution!.scopes,
-      plan.nodes[1]!.attribution!.scopes,
-      find(plan.nodes, 'node-3-3').attribution!.scopes,
-    ]) {
-      expect(scopes.map((s) => s.entityId)).toEqual(['landing']);
+    const inline = referencesOfKind(plan, 'InlineExperienceFragment');
+    expect(inline.map((ref) => ref.id)).toEqual(['node:hero', 'node:cards', 'node:card-on']);
+    for (const ref of [...inline, ...referencesOfKind(plan, 'Slot')]) {
+      expect(Object.keys(ref)).toEqual(['key', 'kind', 'id']);
     }
-    expect(Object.values(plan.attribution!.scopes).map((s) => s.entityKind)).toEqual([
-      'Experience',
-    ]);
   });
 
-  it('marks a nested node as inside its parent occurrence, not a root', async () => {
+  it("lists a node's references outermost first, and roots as its chain minus its parent's", async () => {
     const plan = await resolve(
-      [node('node-3-2', { children: [node('node-3-3')] })],
+      [node('node-3-2', { children: [node('node-3-3'), node('node-3-4')] })],
       LANDING_SOURCE_MAP
     );
 
-    expect(plan.nodes[0]!.attribution!.roots).toHaveLength(1);
-    expect(find(plan.nodes, 'node-3-3').attribution!.roots).toEqual([]);
+    const owner = plan.nodes[0]!;
+    expect(refsOf(plan, owner).map((ref) => `${ref.kind}:${ref.id}`)).toEqual([
+      'Experience:landing',
+      'ExperienceTemplate:page',
+      'Slot:content',
+      'InlineExperienceFragment:node:cards',
+      'Component:Section',
+    ]);
+    expect(owner.attribution!.roots).toEqual(owner.attribution!.keys.slice(1));
+
+    const slotKey = owner.attribution!.slots.children!;
+    const cardOn = find(plan.nodes, 'node-3-3');
+    expect(cardOn.attribution!.keys.slice(0, 5)).toEqual(owner.attribution!.keys);
+    expect(
+      refsOf(plan, cardOn)
+        .slice(5)
+        .map((ref) => `${ref.kind}:${ref.id}`)
+    ).toEqual(['Slot:children', 'InlineExperienceFragment:node:card-on', 'Component:card']);
+    expect(cardOn.attribution!.roots).toEqual(cardOn.attribution!.keys.slice(5));
+    expect(cardOn.attribution!.roots[0]).toBe(slotKey);
+
+    // The second card's chain has no Component layer of its own.
+    const cardGuide = find(plan.nodes, 'node-3-4');
+    expect(cardGuide.attribution!.roots[0]).toBe(slotKey);
+    expect(ownRef(plan, cardGuide)).toBeUndefined();
+  });
+
+  it("makes a node's innermost Component or Template its own reference, never merged", async () => {
+    const plan = await resolve([node('node1-1'), node('node1-2')], EXPERIENCE_SOURCE_MAP);
+
+    const [a, b] = plan.nodes.map((n) => ownRef(plan, n));
+    expect(a).toMatchObject({ kind: 'Component', id: 'demo-intro', nodeId: 'node1-1' });
+    expect(b).toMatchObject({ kind: 'Component', id: 'demo-hero', nodeId: 'node1-2' });
+    expect(a!.key).not.toBe(b!.key);
+    expect(plan.nodes[0]!.attribution!.keys.at(-1)).toBe(a!.key);
+  });
+
+  it('references a composed Template that no node owns as a run without nodeId', async () => {
+    const plan = await resolve([node('node1-1'), node('node1-2')], EXPERIENCE_SOURCE_MAP);
+
+    const [template] = referencesOfKind(plan, 'ExperienceTemplate');
+    expect(template).toMatchObject({ kind: 'ExperienceTemplate', id: 'page' });
+    expect(template).not.toHaveProperty('nodeId');
+    for (const n of plan.nodes) expect(n.attribution!.roots).toContain(template!.key);
+  });
+
+  it('treats a second Experience layer as an ordinary run', async () => {
+    const sourceMap = {
+      version: 1,
+      variants: [{ id: 'nested-selection', variantId: 'nested-variant' }],
+      layers: [
+        { kind: 'Experience', id: 'outer' },
+        { kind: 'ExperienceTemplate', id: 'page' },
+        { kind: 'Experience', id: 'nested', variants: [0] },
+        { kind: 'ExperienceTemplate', id: 'nested-page' },
+        { kind: 'ExperienceFragment', id: 'fragment' },
+        { kind: 'Component', id: 'leaf' },
+      ],
+      nodes: {
+        a: { layers: [5, 4, 3, 2, 1, 0] },
+        b: { layers: [5, 4, 3, 2, 1, 0] },
+      },
+    };
+    const plan = await resolve([node('a'), node('b')], sourceMap);
+
+    const nested = refOf(plan, plan.nodes[0]!, (ref) => ref.id === 'nested');
+    expect(nested).toEqual({
+      key: nested!.key,
+      kind: 'Experience',
+      id: 'nested',
+      entityId: 'nested',
+      variantId: 'nested-variant',
+      entityKindId: 'nested-page',
+    });
+    expect(nested!.key).not.toBe(plan.attribution!.experience);
+    expect(plan.nodes[0]!.attribution!.roots).toContain(nested!.key);
+    expect(plan.nodes[1]!.attribution!.keys).toContain(nested!.key);
+    expect(refOf(plan, plan.nodes[0]!, (ref) => ref.id === 'fragment')).toMatchObject({
+      parentExperienceId: 'outer',
+      parentVariantId: 'default',
+    });
+  });
+
+  it('attributes a chain with no Component or Template without an own reference', async () => {
+    const sourceMap = {
+      version: 1,
+      variants: [],
+      layers: [
+        { kind: 'Experience', id: 'experience' },
+        { kind: 'ExperienceFragment', id: 'fragment' },
+      ],
+      nodes: { n: { layers: [1, 0] } },
+    };
+    const plan = await resolve([node('n')], sourceMap);
+
+    const { keys, roots } = plan.nodes[0]!.attribution!;
+    expect(refsOf(plan, plan.nodes[0]!).map((ref) => ref.kind)).toEqual([
+      'Experience',
+      'ExperienceFragment',
+    ]);
+    expect(roots).toEqual([keys[1]]);
+    expect(Object.values(plan.attribution!.references).some((ref) => 'nodeId' in ref)).toBe(false);
   });
 
   describe('two copies of one persisted Fragment (recorded from a live space)', () => {
-    const fragmentKeys = (plan: { nodes: PortableRenderNode[] }) =>
+    const fragmentKeys = (plan: PortableRenderPlan) =>
       plan.nodes.map(
-        (n) => n.attribution?.scopes.find((s) => s.entityKind === 'ExperienceFragment')?.key ?? null
+        (n) =>
+          (n.attribution && refOf(plan, n, (ref) => ref.kind === 'ExperienceFragment')?.key) ?? null
       );
 
-    it('merges copies placed directly next to each other into one occurrence (documented limit)', async () => {
+    it('merges copies placed directly next to each other into one run (documented limit)', async () => {
       const plan = await resolveExperience(REPEATED_FRAGMENT_PAYLOAD, config);
 
       const [a, b] = fragmentKeys(plan);
       expect(a).not.toBeNull();
       expect(a).toBe(b);
-      expect(
-        Object.values(plan.attribution!.scopes).filter((s) => s.entityKind === 'ExperienceFragment')
-      ).toHaveLength(1);
+      expect(referencesOfKind(plan, 'ExperienceFragment')).toHaveLength(1);
+      // Each copy's Section node keeps its own reference.
+      const [first, second] = plan.nodes.map((n) => ownRef(plan, n)!.key);
+      expect(first).not.toBe(second);
     });
 
     it('keeps them distinct when another node sits between them, despite identical ids', async () => {
@@ -292,7 +484,7 @@ describe('scope attribution', () => {
         ...REPEATED_FRAGMENT_PAYLOAD.extensions!.sourceMap!,
         nodes: {
           ...REPEATED_FRAGMENT_PAYLOAD.extensions!.sourceMap!.nodes,
-          separator: { layers: [2, 1, 0], scope: 0, contentProperties: [] },
+          separator: { layers: [2, 1, 0], contentProperties: [] },
         },
       };
 
@@ -307,18 +499,15 @@ describe('scope attribution', () => {
       expect(b).not.toBeNull();
       expect(separatorKey).toBeNull();
       expect(a).not.toBe(b);
-      expect(
-        Object.values(plan.attribution!.scopes).filter((s) => s.entityKind === 'ExperienceFragment')
-      ).toHaveLength(2);
+      expect(referencesOfKind(plan, 'ExperienceFragment')).toHaveLength(2);
     });
 
     it('reports the shared Experience once across both copies', async () => {
       const plan = await resolveExperience(REPEATED_FRAGMENT_PAYLOAD, config);
 
-      const experienceKeys = plan.nodes.map(
-        (n) => n.attribution!.scopes.find((s) => s.entityKind === 'Experience')!.key
-      );
+      const experienceKeys = plan.nodes.map((n) => n.attribution!.keys[0]);
       expect(new Set(experienceKeys).size).toBe(1);
+      expect(referencesOfKind(plan, 'Experience')).toHaveLength(1);
     });
   });
 
@@ -344,23 +533,21 @@ describe('scope attribution', () => {
       },
     };
 
-    const keyOf = (plan: { nodes: PortableRenderNode[] }, nodeId: string, entityId: string) =>
-      find(plan.nodes, nodeId).attribution!.scopes.find((s) => s.entityId === entityId)!.key;
+    const keyOf = (plan: PortableRenderPlan, nodeId: string, id: string) =>
+      refOf(plan, find(plan.nodes, nodeId), (ref) => ref.id === id)!.key;
 
     it('attributes each C separately, both still parented to the root Experience', async () => {
       const plan = await resolve([node('a-c1'), node('b-c')], sourceMap);
 
       expect(keyOf(plan, 'a-c1', 'fragmentC')).not.toBe(keyOf(plan, 'b-c', 'fragmentC'));
       for (const nodeId of ['a-c1', 'b-c']) {
-        const c = find(plan.nodes, nodeId).attribution!.scopes.find(
-          (s) => s.entityId === 'fragmentC'
-        );
-        expect(c?.parentExperienceId).toBe('experience');
+        const c = refOf(plan, find(plan.nodes, nodeId), (ref) => ref.id === 'fragmentC');
+        expect(c).toHaveProperty('parentExperienceId', 'experience');
       }
       expect(keyOf(plan, 'a-c1', 'experience')).toBe(keyOf(plan, 'b-c', 'experience'));
     });
 
-    it('still shares one C occurrence when the enclosing Fragment is the same', async () => {
+    it('still shares one C run when the enclosing Fragment is the same', async () => {
       const plan = await resolve([node('a-c1'), node('a-c2')], sourceMap);
 
       expect(keyOf(plan, 'a-c1', 'fragmentC')).toBe(keyOf(plan, 'a-c2', 'fragmentC'));
@@ -368,7 +555,123 @@ describe('scope attribution', () => {
     });
   });
 
-  it('finds nonadjacent defining layers and preserves scope attribution', async () => {
+  describe('Delivery shapes (recorded and sanitized)', () => {
+    const describeRefs = (plan: PortableRenderPlan, n: PortableRenderNode) =>
+      refsOf(plan, n).map(
+        (ref) => `${ref.kind}:${ref.id}${'nodeId' in ref && ref.nodeId ? `#${ref.nodeId}` : ''}`
+      );
+
+    it('coded template: the template node owns the slot its Fragment children sit in', async () => {
+      const plan = await resolveExperience(CODED_TEMPLATE_PAYLOAD, config);
+
+      const template = plan.nodes[0]!;
+      expect(describeRefs(plan, template)).toEqual([
+        'Experience:codedExperience',
+        'ExperienceTemplate:codedExperienceTemplate#template',
+      ]);
+      const slotKey = template.attribution!.slots.slot!;
+      const [a, b] = template.slots.slot!;
+      expect(describeRefs(plan, a!)).toEqual([
+        'Experience:codedExperience',
+        'ExperienceTemplate:codedExperienceTemplate#template',
+        'Slot:slot',
+        'ExperienceFragment:fragmentA',
+        'Component:codedComponent#inFragmentA',
+      ]);
+      expect(describeRefs(plan, b!).slice(3)).toEqual([
+        'ExperienceFragment:fragmentShared',
+        'Component:codedComponent#inFragmentB',
+      ]);
+      for (const child of [a!, b!]) {
+        expect(child.attribution!.keys[2]).toBe(slotKey);
+        expect(child.attribution!.roots).toEqual(child.attribution!.keys.slice(2));
+      }
+      expect(referencesOfKind(plan, 'Slot')).toHaveLength(1);
+    });
+
+    it('composed template: references every composed layer as a run, merged across siblings', async () => {
+      const plan = await resolveExperience(COMPOSED_TEMPLATE_PAYLOAD, config);
+      const references = plan.attribution!.references;
+      const runKey = (n: PortableRenderNode, id: string) =>
+        refOf(plan, n, (ref) => ref.id === id && !('nodeId' in ref))?.key;
+      const [direct1, direct2, composed1, composed2, shared] = plan.nodes;
+
+      // One composed-template run over all five nodes.
+      const template = runKey(direct1!, 'composedExperienceTemplate');
+      for (const n of plan.nodes) expect(runKey(n, 'composedExperienceTemplate')).toBe(template);
+      // One template-slot run over the last three.
+      const slot = runKey(composed1!, 'slot');
+      expect(runKey(direct2!, 'slot')).toBeUndefined();
+      expect([runKey(composed2!, 'slot'), runKey(shared!, 'slot')]).toEqual([slot, slot]);
+      // The adjacent composed copies merge; the other Fragment is its own run.
+      expect(runKey(composed2!, 'fragmentComposed')).toBe(runKey(composed1!, 'fragmentComposed'));
+      expect(runKey(composed2!, 'composedComponent')).toBe(runKey(composed1!, 'composedComponent'));
+      expect(runKey(shared!, 'fragmentShared')).toBeDefined();
+      expect(references[runKey(composed1!, 'composedComponent')!]).toEqual({
+        key: runKey(composed1!, 'composedComponent'),
+        kind: 'Component',
+        id: 'composedComponent',
+      });
+
+      // One own reference per node, innermost.
+      const own = plan.nodes.map((n) => ownRef(plan, n)!);
+      expect(own.map((ref) => ref.id)).toEqual(Array(5).fill('codedComponent'));
+      expect(new Set(own.map((ref) => ref.key)).size).toBe(5);
+      for (const n of plan.nodes) {
+        expect(n.attribution!.keys.at(-1)).toBe(ownRef(plan, n)!.key);
+        expect(n.attribution!.roots).toEqual(n.attribution!.keys.slice(1));
+      }
+      expect(Object.keys(references)).toHaveLength(11);
+    });
+
+    it('empty composed slot: a layer no node uses gets no reference', async () => {
+      const plan = await resolveExperience(EMPTY_COMPOSED_SLOT_PAYLOAD, config);
+
+      expect(referencesOfKind(plan, 'Slot')).toEqual([]);
+      expect(Object.values(plan.attribution!.references).map((ref) => ref.kind)).toEqual([
+        'Experience',
+        'ExperienceTemplate',
+        'Component',
+        'Component',
+      ]);
+    });
+
+    it('derives keys from plan structure only', async () => {
+      const plan = await resolveExperience(CODED_TEMPLATE_PAYLOAD, config);
+
+      expect(Object.keys(plan.attribution!.references)).toEqual([
+        'e0',
+        'n1@#0',
+        's@/0.slot',
+        'r3@/0.slot#0',
+        'n4@/0.slot#0',
+        'r5@/0.slot#1',
+        'n4@/0.slot#1',
+      ]);
+    });
+  });
+
+  describe('identity', () => {
+    it('carries the experienceId and the selected variant per layer, in row order', async () => {
+      const plan = await resolveExperience(
+        payloadOf([node('node2-1')], FRAGMENT_SOURCE_MAP, 'experience2'),
+        config
+      );
+
+      expect(plan.attribution!.identity).toBe(
+        JSON.stringify(['experience2', ['experience2', 'default'], ['fragment2', 'variant2']])
+      );
+    });
+
+    it('is absent without an experienceId', async () => {
+      const plan = await resolve([node('node2-1')], FRAGMENT_SOURCE_MAP);
+
+      expect(plan.attribution).toBeDefined();
+      expect(plan.attribution).not.toHaveProperty('identity');
+    });
+  });
+
+  it('finds a nonadjacent defining layer', async () => {
     const mapping = FRAGMENT_SOURCE_MAP.nodes['node2-1']!;
     const sourceMap = {
       ...FRAGMENT_SOURCE_MAP,
@@ -380,7 +683,8 @@ describe('scope attribution', () => {
     const adjacent = await resolve([node('node2-1')], FRAGMENT_SOURCE_MAP);
     const nonadjacent = await resolve([node('node2-1')], sourceMap);
 
-    expect(nonadjacent.nodes[0]!.attribution).toEqual(adjacent.nodes[0]!.attribution);
+    expect(definingKindId(nonadjacent)).toBe(definingKindId(adjacent));
+    expect(definingKindId(nonadjacent)).toBeDefined();
   });
 
   it.each([
@@ -398,7 +702,7 @@ describe('scope attribution', () => {
 
     const plan = await resolve([node('node2-1')], sourceMap);
 
-    expect(plan.nodes[0]!.attribution!.scopes[1]!.entityKindId).toBe(expectedId);
+    expect(definingKindId(plan)).toBe(expectedId);
   });
 
   it('ignores a defining layer of the wrong kind', async () => {
@@ -411,7 +715,7 @@ describe('scope attribution', () => {
 
     const plan = await resolve([node('node2-1')], sourceMap);
 
-    expect(plan.nodes[0]!.attribution!.scopes[1]).not.toHaveProperty('entityKindId');
+    expect(referencesOfKind(plan, 'ExperienceFragment')[0]).not.toHaveProperty('entityKindId');
   });
 
   it('uses the first variant when a layer lists several, and logs it', async () => {
@@ -428,7 +732,7 @@ describe('scope attribution', () => {
       debug: true,
     });
 
-    expect(plan.nodes[0]!.attribution!.scopes[1]).toMatchObject({ variantIndex: 1 });
+    expect(referencesOfKind(plan, 'ExperienceFragment')[0]).toMatchObject({ variantIndex: 1 });
     expect(plan.diagnostics).toEqual([]);
     log.mockRestore();
   });
@@ -440,16 +744,17 @@ describe('scope attribution', () => {
     expect(plan.nodes[1]).not.toHaveProperty('attribution');
   });
 
-  it('skips a node whose chain holds nothing reportable', async () => {
+  it('skips a node whose chain holds nothing referenceable', async () => {
     const sourceMap = {
       ...LANDING_SOURCE_MAP,
-      layers: [{ kind: 'InlineExperienceFragment', id: 'orphan' }],
-      nodes: { orphan: { layers: [0], scope: 0 } },
+      layers: [{ kind: 'SomethingNew', id: 'orphan' }, { kind: 'Component' }],
+      nodes: { orphan: { layers: [1, 0], scope: 0 } },
     };
 
     const plan = await resolve([node('orphan')], sourceMap);
 
     expect(plan.nodes[0]).not.toHaveProperty('attribution');
+    expect(plan.attribution).toBeUndefined();
   });
 
   it('produces no attribution and no diagnostic for an unusable map', async () => {
@@ -486,13 +791,15 @@ describe('scope attribution', () => {
     );
   });
 
-  it('shares one frozen scope object per occurrence', async () => {
+  it('keeps one frozen record per reference, on the plan only', async () => {
     const plan = await resolve([node('node1-1'), node('node1-2')], EXPERIENCE_SOURCE_MAP);
 
-    const [a, b] = plan.nodes.map((n) => n.attribution!.scopes[0]!);
-    expect(a).toBe(b);
-    expect(a).toBe(plan.attribution!.scopes[a!.key]);
-    expect(Object.isFrozen(a)).toBe(true);
+    const references = Object.values(plan.attribution!.references);
+    expect(references.every((ref) => Object.isFrozen(ref))).toBe(true);
+    expect(references.every((ref) => plan.attribution!.references[ref.key] === ref)).toBe(true);
+    for (const n of plan.nodes) {
+      expect(Object.keys(n.attribution!)).toEqual(['keys', 'roots', 'slots']);
+    }
   });
 
   describe('bound entry ids', () => {
@@ -521,7 +828,7 @@ describe('scope attribution', () => {
         nodes: {
           n: {
             layers: [2, 1, 0],
-            scope: 0,
+
             contentProperties: [{ type: 'dataAssembly', dataAssembly: 0, bindings }],
           },
         },
@@ -531,24 +838,55 @@ describe('scope attribution', () => {
 
     async function entryIdsOf(sourceMap: unknown) {
       const plan = await resolve([node('n')], sourceMap);
-      return plan.nodes[0]!.attribution!.scopes[0]!.entryIds;
+      const experience = refsOf(plan, plan.nodes[0]!)[0]!;
+      return 'entryIds' in experience ? experience.entryIds : undefined;
     }
 
     it('reports the entries an Experience binds through its inline fragments', async () => {
       const plan = await resolve([node('node1-1'), node('node1-2')], EXPERIENCE_SOURCE_MAP);
 
-      const [scope] = plan.nodes[0]!.attribution!.scopes;
-      expect(scope!.entryIds).toEqual(['personalized', 'baseline']);
-      expect(plan.attribution!.scopes[scope!.key]!.entryIds).toEqual(scope!.entryIds);
-      expect(plan.nodes[0]!.attribution!.entryIds).toEqual(['personalized']);
+      const [experience] = refsOf(plan, plan.nodes[0]!);
+      expect(experience).toHaveProperty('entryIds', ['baseline', 'personalized']);
+      expect(ownRef(plan, plan.nodes[0]!)).toHaveProperty('entryIds', ['personalized']);
+      expect(ownRef(plan, plan.nodes[1]!)).toHaveProperty('entryIds', ['baseline']);
     });
 
     it("keeps a persisted Fragment's entries off the enclosing Experience", async () => {
       const plan = await resolve([node('node2-1')], FRAGMENT_SOURCE_MAP);
 
-      const [experience, fragment] = plan.nodes[0]!.attribution!.scopes;
-      expect(fragment!.entryIds).toEqual(['smFragmentVariantB']);
-      expect(experience).not.toHaveProperty('entryIds');
+      expect(referencesOfKind(plan, 'ExperienceFragment')[0]).toHaveProperty('entryIds', [
+        'smFragmentVariantB',
+      ]);
+      expect(referencesOfKind(plan, 'Experience')[0]).not.toHaveProperty('entryIds');
+    });
+
+    it('nests a layer after the last Component as a run and gives the node no own reference', async () => {
+      const sourceMap = JSON.parse(
+        JSON.stringify(FRAGMENT_SOURCE_MAP)
+      ) as typeof FRAGMENT_SOURCE_MAP;
+      sourceMap.layers.push({ kind: 'InlineExperienceFragment', id: 'late' });
+      const nodes = sourceMap.nodes as Record<string, { layers: number[] }>;
+      nodes['node2-1']!.layers = [5, 4, 3, 2, 1, 0];
+      const plan = await resolve([node('node2-1')], sourceMap);
+      const attribution = plan.nodes[0]!.attribution!;
+
+      expect(attribution.roots.map((key) => plan.attribution!.references[key]!.kind)).toEqual([
+        'ExperienceTemplate',
+        'Slot',
+        'ExperienceFragment',
+        'Component',
+        'InlineExperienceFragment',
+      ]);
+      expect(Object.values(plan.attribution!.references).some((ref) => 'nodeId' in ref)).toBe(
+        false
+      );
+    });
+
+    it('stops a Template run at the Fragment boundary too', async () => {
+      const plan = await resolve([node('node2-1')], FRAGMENT_SOURCE_MAP);
+
+      expect(referencesOfKind(plan, 'ExperienceTemplate')[0]).not.toHaveProperty('entryIds');
+      expect(ownRef(plan, plan.nodes[0]!)).toHaveProperty('entryIds', ['smFragmentVariantB']);
     });
 
     it('unions the entries of a whole Experience', async () => {
@@ -557,10 +895,28 @@ describe('scope attribution', () => {
         LANDING_SOURCE_MAP
       );
 
-      expect(plan.nodes[0]!.attribution!.scopes[0]!.entryIds).toEqual([
-        'demo-entry-hero',
-        'demo-entry-card-on',
+      expect(referencesOfKind(plan, 'Experience')[0]).toHaveProperty('entryIds', [
         'demo-entry-card-guide',
+        'demo-entry-card-on',
+        'demo-entry-hero',
+      ]);
+    });
+
+    it('gives a run the entries of every node it covers and a node only its own', async () => {
+      const plan = await resolve(
+        [node('node-3-1'), node('node-3-2', { children: [node('node-3-3'), node('node-3-4')] })],
+        LANDING_SOURCE_MAP
+      );
+
+      expect(referencesOfKind(plan, 'ExperienceTemplate')[0]).toHaveProperty('entryIds', [
+        'demo-entry-card-guide',
+        'demo-entry-card-on',
+        'demo-entry-hero',
+      ]);
+      // The parent node binds nothing itself, so it does not inherit its children's entries.
+      expect(ownRef(plan, plan.nodes[1]!)).not.toHaveProperty('entryIds');
+      expect(ownRef(plan, find(plan.nodes, 'node-3-3'))).toHaveProperty('entryIds', [
+        'demo-entry-card-on',
       ]);
     });
 
@@ -634,8 +990,8 @@ describe('scope attribution', () => {
       expect(await entryIdsOf(mapWith([da], { a: ['used'] }))).toEqual(['e0']);
     });
 
-    it('dedupes entries bound more than once', async () => {
-      const da = { return: { one: entry(0), two: entry(0), three: entry(1) } };
+    it('dedupes entries bound more than once, in a stable order', async () => {
+      const da = { return: { one: entry(1), two: entry(1), three: entry(0) } };
 
       expect(await entryIdsOf(mapWith([da], { a: ['one'], b: ['two'], c: ['three'] }))).toEqual([
         'e0',
@@ -650,6 +1006,12 @@ describe('scope attribution', () => {
       expect(await entryIdsOf(mapWith([a, b], { x: [] }))).toEqual(['e0']);
     });
 
+    it('survives a Data Assembly cycle whose path grows on every step', async () => {
+      const a = { return: { loop: { type: 'dataAssembly', dataAssembly: 0, path: ['x'] } } };
+
+      expect(await entryIdsOf(mapWith([a], { x: [] }))).toBeUndefined();
+    });
+
     it('skips a dangling or malformed binding without failing', async () => {
       const da = { return: { ok: entry(0), ghost: entry(99) } };
       const sourceMap = mapWith([da], { a: ['ok'], b: ['ghost'], c: ['missing'], d: 'nope' });
@@ -657,34 +1019,103 @@ describe('scope attribution', () => {
       expect(await entryIdsOf(sourceMap)).toEqual(['e0']);
     });
 
-    it('keeps attribution, without entry ids, when the map has no dataAssemblies array', async () => {
-      const sourceMap = mapWith([], { a: ['ok'] }, { dataAssemblies: undefined });
-
-      const plan = await resolve([node('n')], sourceMap);
-
-      expect(plan.diagnostics).toEqual([]);
-      expect(plan.nodes[0]!.attribution!.scopes[0]).toMatchObject({ entityId: 'exp' });
-      expect(plan.nodes[0]!.attribution).not.toHaveProperty('entryIds');
-    });
-
-    it('keeps attribution, without entry ids, when the map has no entries array', async () => {
+    it.each([
+      ['dataAssemblies', { dataAssemblies: undefined }],
+      ['entries', { entries: undefined }],
+    ])('keeps attribution, without entry ids, when the map has no %s array', async (_, extra) => {
       const da = { return: { ok: entry(0) } };
-      const sourceMap = mapWith([da], { a: ['ok'] }, { entries: undefined });
-
-      const plan = await resolve([node('n')], sourceMap);
+      const plan = await resolve([node('n')], mapWith([da], { a: ['ok'] }, extra));
 
       expect(plan.diagnostics).toEqual([]);
-      expect(plan.nodes[0]!.attribution!.scopes[0]).toMatchObject({ entityId: 'exp' });
-      expect(plan.nodes[0]!.attribution).not.toHaveProperty('entryIds');
+      expect(refsOf(plan, plan.nodes[0]!)[0]).toMatchObject({ entityId: 'exp' });
+      for (const ref of refsOf(plan, plan.nodes[0]!)) expect(ref).not.toHaveProperty('entryIds');
     });
 
-    it('leaves entryIds off a node bound to nothing', async () => {
+    it('leaves entryIds off a reference bound to nothing', async () => {
       const plan = await resolve([node('node-3-1'), node('node-3-2')], LANDING_SOURCE_MAP);
 
-      expect(plan.nodes[0]!.attribution!.entryIds).toEqual(['demo-entry-hero']);
-      expect(plan.nodes[1]!.attribution).not.toHaveProperty('entryIds');
-
-      expect(plan.nodes[1]!.attribution!.scopes[0]!.entryIds).toEqual(['demo-entry-hero']);
+      expect(ownRef(plan, plan.nodes[0]!)).toHaveProperty('entryIds', ['demo-entry-hero']);
+      expect(ownRef(plan, plan.nodes[1]!)).not.toHaveProperty('entryIds');
+      expect(referencesOfKind(plan, 'Experience')[0]).toHaveProperty('entryIds', [
+        'demo-entry-hero',
+      ]);
     });
+  });
+});
+
+describe('determinism', () => {
+  const tree = (ids: string[]): ExperienceNode[] => ids.map((id) => node(id));
+  const fixtures: [string, ExperiencePayload][] = [
+    ['EXPERIENCE_SOURCE_MAP', payloadOf(tree(['node1-1', 'node1-2']), EXPERIENCE_SOURCE_MAP, 'x')],
+    ['FRAGMENT_SOURCE_MAP', payloadOf(tree(['node2-1']), FRAGMENT_SOURCE_MAP, 'experience2')],
+    [
+      'LANDING_SOURCE_MAP',
+      payloadOf(
+        [
+          node('node-3-1'),
+          node('node-3-2', { children: tree(['node-3-3']), aside: tree(['node-3-4']), empty: [] }),
+        ],
+        LANDING_SOURCE_MAP,
+        'landing'
+      ),
+    ],
+    ['REPEATED_FRAGMENT_PAYLOAD', REPEATED_FRAGMENT_PAYLOAD],
+    ['CODED_TEMPLATE_PAYLOAD', CODED_TEMPLATE_PAYLOAD],
+    ['COMPOSED_TEMPLATE_PAYLOAD', COMPOSED_TEMPLATE_PAYLOAD],
+    ['EMPTY_COMPOSED_SLOT_PAYLOAD', EMPTY_COMPOSED_SLOT_PAYLOAD],
+  ];
+
+  /** Copy a value with every object's own properties in reverse order. Arrays keep theirs. */
+  function reversed(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(reversed);
+    if (typeof value !== 'object' || value === null) return value;
+    return Object.fromEntries(
+      Object.entries(value)
+        .reverse()
+        .map(([key, child]) => [key, reversed(child)])
+    );
+  }
+
+  /** Everything the resolver writes, in order: the plan attribution and each node's attribution. */
+  function snapshot(plan: PortableRenderPlan): string {
+    const nodes: unknown[] = [];
+    const walk = (list: PortableRenderNode[]) => {
+      for (const n of list) {
+        nodes.push([n.nodeId, n.attribution]);
+        for (const name of Object.keys(n.slots).sort()) walk(n.slots[name]!);
+      }
+    };
+    walk(plan.nodes);
+    return JSON.stringify({ attribution: plan.attribution, nodes });
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each(fixtures)('%s resolves to the same keys and records every time', async (_, payload) => {
+    const base = await resolveExperience(payload, config);
+    expect(base.attribution).toBeDefined();
+    const { references } = base.attribution!;
+
+    const roundTripped = await resolveExperience(JSON.parse(JSON.stringify(payload)), config);
+    expect(roundTripped.attribution!.references).toEqual(references);
+    expect(snapshot(roundTripped)).toBe(snapshot(base));
+
+    const reorderedPlan = await resolveExperience(reversed(payload) as ExperiencePayload, config);
+    expect(reorderedPlan.attribution!.references).toEqual(references);
+    expect(snapshot(reorderedPlan)).toBe(snapshot(base));
+
+    vi.spyOn(Math, 'random').mockImplementation(() => {
+      throw new Error('Math.random is not allowed');
+    });
+    vi.spyOn(Date, 'now').mockImplementation(() => {
+      throw new Error('Date.now is not allowed');
+    });
+    const stubbed = await resolveExperience(payload, config);
+    expect(snapshot(stubbed)).toBe(snapshot(base));
+
+    expect(JSON.parse(JSON.stringify({ references })).references).toEqual(references);
+    expect(Object.keys(references).every((key) => !/[\s\p{Cc}]/u.test(key))).toBe(true);
   });
 });
