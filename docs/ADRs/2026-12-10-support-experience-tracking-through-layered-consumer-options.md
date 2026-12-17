@@ -47,9 +47,10 @@ reports only on Experiences and Fragments. This ADR concentrates on analytics.
 - **Attribution element** - The element that carries the plan's attribution, which supplies the
   lookup from keys to scopes. It is the plan wrapper by default. With `wrapper={false}` it is an
   element the integrator supplies with the plan's `trackingAttributes`.
-- **Scope run** - The consecutive sibling nodes that make up one scope. The top-level nodes of a
-  scope always form one run.
-- **Scope wrapper** - The element the renderer renders around the scope run of a Fragment. It
+- **Reference run** - The consecutive sibling nodes that make up one reference: a Fragment, an
+  inline Fragment, a slot, or a composed template or component. The top-level nodes of a reference
+  always form one run.
+- **Scope wrapper** - The element the renderer renders around the reference run of a Fragment. It
   carries the Fragment's tracking attributes, so components forward nothing.
 - **Reference wrapper** - The element the renderer renders around a reference: the plan wrapper, a
   scope wrapper, or the wrapper of a slot or a `component`. Each reference has its own wrapper, except
@@ -114,7 +115,7 @@ several scopes.
 - **Scope kinds.** Views are reported for Experiences and Fragments. Clicks and hovers are reported
   for Fragments. A click is attributed to the innermost Fragment of the nearest tracked element.
 - **A scope is tracked through one element.** By default the plan wrapper is the Experience's
-  tracked element, and the renderer wraps each Fragment's scope run in a scope wrapper, which is the
+  tracked element, and the renderer wraps each Fragment's reference run in a scope wrapper, which is the
   Fragment's tracked element. Nodes inside the run carry nothing. When the renderer does not wrap a
   scope, each top-level node of its run is a tracked element, and all of them report the same scope
   as one view, click, and hover series. A node nested inside a top-level node, for example in one of
@@ -144,7 +145,7 @@ several scopes.
 
 | Layer                              | Role in tracking                                                                                                                                                                      |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@contentful/experiences-sdk-core` | Resolves plans, derives reference keys and attribution, and groups scope runs. It has no dependencies.                                                                                |
+| `@contentful/experiences-sdk-core` | Resolves plans, derives reference keys and attribution, and groups reference runs. It has no dependencies.                                                                            |
 | `@contentful/experiences-runtime`  | Holds the registry and the attribution state, builds tracking attributes and events, applies consent, and delivers them. Shared by the Web and Node SDKs, and independent of the DOM. |
 | `@contentful/experiences-web`      | Finds referenced elements in the browser, and detects views, clicks, and hovers for scopes. Provides automatic and manual tracking. Framework-agnostic.                               |
 | `@contentful/experiences-node`     | Sends events from the server for one request, and hands the plan's attribution to the browser.                                                                                        |
@@ -417,7 +418,7 @@ A node belongs to every scope that encloses it, and it is top-level only for the
 ### 1. Default wrapper
 
 `ExperienceRenderer` renders one `div` with `display: contents` around each reference: the plan,
-each Fragment's scope run, each slot, and each `component`. The plan wrapper tracks the Experience
+each Fragment's reference run, each slot, and each `component`. The plan wrapper tracks the Experience
 and supplies the lookup for keys. Each scope wrapper carries its Fragment's tracking attributes, so
 components forward nothing and need no changes. A Fragment of several nodes, a text-only root, and a
 component that drops its rest props are all tracked like any other. Each reference has its own
@@ -994,7 +995,7 @@ Avoid it when:
 ### 6. Your own `ExperienceRenderer`-style component
 
 For a host with its own container, error, and unknown-node behavior, compose the SDK's building
-blocks: `resolveNodeProps`, `ExperienceNode`, `createExperienceNode`, and `groupScopeRuns`, which
+blocks: `resolveNodeProps`, `ExperienceNode`, `createExperienceNode`, and `groupReferenceRuns`, which
 finds each reference's run, from the adapter's `custom-renderer` entry, and
 `resolveExperienceTrackingAttributes` from its main entry for the attribution element and the scope
 wrappers. The component can wrap runs itself, or attach either carrier to the nodes, as in options 3 to 5.
@@ -1008,7 +1009,7 @@ import {
 } from '@contentful/experiences-react';
 import {
   ExperienceNode,
-  groupScopeRuns,
+  groupReferenceRuns,
   resolveNodeProps,
   type ReferenceRunItem,
 } from '@contentful/experiences-react/custom-renderer';
@@ -1020,13 +1021,14 @@ function ManagedExperience({ plan, config }: ManagedExperienceProps) {
       {...resolveExperienceTrackingAttributes(plan.attribution)}
       style={{ display: 'contents' }}
     >
-      {renderItems(groupScopeRuns(plan.nodes, plan.attribution), plan.attribution, config)}
+      {renderItems(groupReferenceRuns(plan.nodes, plan.attribution), plan.attribution, config)}
     </section>
   );
 }
 
-// `groupScopeRuns` takes the plan's attribution and returns the sibling list as nodes and nested
-// runs, including the slot run, which comes from the children.
+// `groupReferenceRuns` takes the plan's attribution and returns the sibling list as nodes and nested
+// runs. A slot belongs to its parent node (`node.attribution.slots`), so the wrapper for a slot is
+// the run of that slot's children.
 function renderItems(
   items: ReferenceRunItem[],
   attribution: PlanAttribution | undefined,
@@ -1049,7 +1051,7 @@ function renderItems(
     const slots = Object.fromEntries(
       Object.entries(item.node.slots).map(([name, nodes]) => [
         name,
-        renderItems(groupScopeRuns(nodes, attribution), attribution, config),
+        renderItems(groupReferenceRuns(nodes, attribution), attribution, config),
       ])
     );
     return resolved.status === 'resolved' ? (
@@ -1091,8 +1093,9 @@ const config: Config = {
 
 The application owns the wrappers here, so it wraps each run, including the slot runs and the runs
 inside a node's slots, the way the renderer does in the other options. A slot with no children has no
-run, so it gets no wrapper. `groupScopeRuns` finds the slot run from the children's own references, so
-it needs only the plan's attribution.
+run, so it gets no wrapper. Every slot is still a property of its parent, empty or not: its reference
+is in `node.attribution.slots`, and a slot's children carry that key in their `roots`, which is how
+`groupReferenceRuns` forms the slot run from the plan's attribution alone.
 
 Use it when:
 
@@ -1299,7 +1302,7 @@ every row, which is the reason the SDK keeps more than one.
     and what can be trimmed to limit HTML and memory size, is to be decided from real payloads.
 - **Shared code and the Optimization SDK Suite**
   - Run grouping lives in the core package, so every adapter and custom renderer shares one
-    definition of a scope run.
+    definition of a reference run.
   - Matching the Optimization SDK Suite's option ladder and the names of its hooks and helpers lets
     integrators and documentation carry over between the suites. Where the plan model forces a
     difference, the difference is limited to the unit of tracking (scopes), the per-plan wrapper,
