@@ -24,6 +24,8 @@ only the sections listed for it.
 
 Moving to the managed React or Next.js APIs is optional. See [What is new](#6-what-is-new-not-breaking).
 
+To let an AI coding assistant apply these changes for you, use the [AI migration prompt](./ai-migration-prompt.md).
+
 ## 1. Rendering
 
 ### Client APIs moved to `/client`
@@ -41,8 +43,30 @@ import { useDesignValues, ClientExperienceRenderer } from '@contentful/experienc
 import { useDesignValues, ClientExperienceRenderer } from '@contentful/experiences-react/client';
 ```
 
+The matching types moved with them: `ExperienceRendererProps`, `ClientExperienceRendererProps`,
+`ExperiencePlanResolveOptions`, `UseExperiencePlanOptions` and `UseExperiencePlanResult`.
+
 `fetchExperience`, `fetchDestinationSitemap`, `ServerExperienceRenderer`, `EventBuilder`,
-`DebugExperience` and `MissingComponent` stay on the root entry.
+`DebugExperience` and `MissingComponent` stay on the root entry. `ServerExperienceRenderer` is not
+exported from `/client`.
+
+### Preview client options
+
+`ClientOptions.preview` and `ClientOptions.previewToken` are removed from `fetchExperience` and
+`fetchDestinationSitemap`. Choose the token and host yourself:
+
+```ts
+// Before
+fetchExperience(selector, { accessToken, previewToken, preview: isPreview }, resolveOptions);
+
+// After
+import { PREVIEW_HOST } from '@contentful/experiences-react';
+fetchExperience(
+  selector,
+  isPreview ? { accessToken: previewToken, host: PREVIEW_HOST } : { accessToken },
+  resolveOptions
+);
+```
 
 ### Renderers add a boundary element
 
@@ -104,7 +128,20 @@ from shared defaults. Pass them only with `experienceId`.
 
 ### Plans
 
-The plan exposes the full XDA profile at `personalization.profile`.
+`plan.personalization.profileId` is replaced by `plan.personalization.profile`, the full XDA
+profile. Read the ID from `plan.personalization?.profile.id`. Hand-written payloads in tests that
+set `extensions.personalization.profile` to `{ id }` must provide a full profile.
+
+### Personalization events are committed
+
+Events passed in `personalization.events` to `fetchExperience` now send `preflight: false`, so they
+are committed to the visitor profile. Before, XDA's default only evaluated them. Pass
+`preflight: true` in that `personalization` object to keep evaluation-only behavior.
+
+### Event builder types
+
+`EventBuilder.buildPageView()` returns `context.page` as optional. Code that destructures
+`event.context.page` must handle `undefined`.
 
 ## 2. Client-side rendering
 
@@ -118,12 +155,24 @@ around `ClientExperienceRenderer` keeps working. To drop that code, see
   type re-exports are no longer exported from `@contentful/experiences-react`. Import
   `fetchPreviewSession`, `createLivePreviewClient`, `LivePreviewConnectionError`,
   `PreviewSessionFetchError` and `PREVIEW_WEBSOCKET_HOST` from the optional
-  `@contentful/experiences-live-preview` package. Managed loading handles Preview Sessions when
-  `preview` is configured.
+  `@contentful/experiences-live-preview` package, and add it to your dependencies. The React
+  package no longer depends on it. Managed loading handles Preview Sessions when `preview` is
+  configured.
+- The old hooks have no direct replacement. The [AI migration prompt](./ai-migration-prompt.md)
+  includes a local `useLivePreview` hook with the same options and result.
+- `@contentful/experiences-node` and `@contentful/experiences-web` export a different type named
+  `PreviewSessionOptions` (`{ sessionId, resourceResolution?, sessionHost? }`). Import the old
+  shape from `@contentful/experiences-live-preview`.
 - The `isPreview` option is removed. Preview mode now comes from the configured `preview`
   integration plus a nonempty `preview_session_id`. In the browser the SDK reads it from the URL.
   `sdk.isPreview` is read-only.
 - An undefined Preview override now inherits the configured value instead of clearing it.
+- The Web SDK detects `preview_session_id` only when `preview` is configured. Without it, pages
+  opened from Live Preview send events. Add `preview: { accessToken }` with a browser-safe preview
+  token, or `preview: { host }` for a proxy.
+- `preview: true` is removed from the Node and Web `fetchExperience` and `fetchByDestination*`
+  options. For draft reads outside a Preview Session, call the free `fetchExperience` with
+  `{ accessToken: previewToken, host: PREVIEW_HOST }`.
 
 ```ts
 // Before (Node)
@@ -141,6 +190,16 @@ const request = sdk.forRequest({ preview: { sessionId: sessionId ?? '' } });
 Experience, evaluates the initial events without committing them, and returns the handoff and the
 plan together. `createRequestHandoffFromData`, `PrepareRequestHandoffOptions`,
 `PrepareRequestHandoffResult` and `InitialPersonalizationEvent` are removed from the Node package.
+
+- `prepareRequestHandoff` always previewed a page. The new method adds none, so end
+  `personalization.events` with a `{ type: 'page' }` event.
+- Errors are returned in `error`, not thrown. `handoff` is still returned when `error` is set.
+- `routeKey` must start with `/`.
+- Replace `InitialPersonalizationEvent` with `NonNullable<PersonalizationOptions['events']>[number]`.
+  `PreparedPersonalizationEvent` is a different type.
+- Web `hydrateHandoffState` is no longer public. Use `hydrateAndTrackCurrentPage(handoff, { routeKey })`.
+  It no longer sends a fallback page view on its own, so pass `buildPayload: () => ({})` to keep
+  the old behavior.
 
 ```ts
 // Before
@@ -167,6 +226,9 @@ const { handoff, plan, error } = await request.fetchExperienceForHandoff(
 - An event the visitor has not consented to returns before its context is built or validated.
 - Web Analytics events without a complete profile return `{ accepted: false }`.
 - `DestinationPreviewNotSupportedError` is removed.
+- `buildPreparedEvents` and `BuildPreparedEventsOptions` are removed from the runtime package.
+- Destination fetches on the Node and Web SDKs now send the request or SDK locale. Pass `locale`
+  explicitly if Destination pages must stay on the default locale.
 - When the offline Personalization queue is full, it now evicts the oldest queued event. Before,
   it refused the new call.
 

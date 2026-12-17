@@ -2,7 +2,7 @@
 
 > ⚠️ **Alpha.** Published to npm. APIs are unstable and will change.
 
-Upgrading an existing app? See the [migration guide](../../docs/migrating-to-runtime-backed-adapters.md).
+Upgrading an existing app? See the [migration guide](../../docs/migrating-to-runtime-backed-adapters.md), or hand it to your AI assistant with the [AI migration prompt](../../docs/ai-migration-prompt.md).
 
 The React adapter for the Contentful Experiences SDK. You bring your own React components; it renders Experience payloads from the Experience Delivery API (XDA) with them.
 
