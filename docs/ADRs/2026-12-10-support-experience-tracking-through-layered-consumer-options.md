@@ -142,14 +142,14 @@ several scopes.
 
 ### How tracking is layered
 
-| Layer                              | Role in tracking                                                                                                                                              |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@contentful/experiences-sdk-core` | Resolves plans, derives reference keys and attribution, groups scope runs, and builds tracking attributes. It has no dependencies.                            |
-| `@contentful/experiences-runtime`  | Holds the registry and the attribution state, builds events, applies consent, and delivers them. Shared by the Web and Node SDKs, and independent of the DOM. |
-| `@contentful/experiences-web`      | Finds referenced elements in the browser, and detects views, clicks, and hovers for scopes. Provides automatic and manual tracking. Framework-agnostic.       |
-| `@contentful/experiences-node`     | Sends events from the server for one request, and hands the plan's attribution to the browser.                                                                |
-| Framework adapters                 | Render plans, supply the reference wrappers, and expose tracking attributes and refs to components. They have no tracking engine of their own.                |
-| `@contentful/experiences-nextjs`   | Glue over the React adapter and the Node SDK. Server-rendered markup carries the same attributes.                                                             |
+| Layer                              | Role in tracking                                                                                                                                                                      |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@contentful/experiences-sdk-core` | Resolves plans, derives reference keys and attribution, and groups scope runs. It has no dependencies.                                                                                |
+| `@contentful/experiences-runtime`  | Holds the registry and the attribution state, builds tracking attributes and events, applies consent, and delivers them. Shared by the Web and Node SDKs, and independent of the DOM. |
+| `@contentful/experiences-web`      | Finds referenced elements in the browser, and detects views, clicks, and hovers for scopes. Provides automatic and manual tracking. Framework-agnostic.                               |
+| `@contentful/experiences-node`     | Sends events from the server for one request, and hands the plan's attribution to the browser.                                                                                        |
+| Framework adapters                 | Render plans, supply the reference wrappers, and expose tracking attributes and refs to components. They have no tracking engine of their own.                                        |
+| `@contentful/experiences-nextjs`   | Glue over the React adapter and the Node SDK. Server-rendered markup carries the same attributes.                                                                                     |
 
 Detection and delivery are separate. Detection decides that an interaction happened. Delivery builds
 a valid event, checks consent, and sends it. Every option below changes only how an element becomes
@@ -1001,7 +1001,11 @@ wrappers. The component can wrap runs itself, or attach either carrier to the no
 
 ```tsx
 /* Application code */
-import { resolveExperienceTrackingAttributes, type Config } from '@contentful/experiences-react';
+import {
+  resolveExperienceTrackingAttributes,
+  type Config,
+  type PlanAttribution,
+} from '@contentful/experiences-react';
 import {
   ExperienceNode,
   groupScopeRuns,
@@ -1016,14 +1020,18 @@ function ManagedExperience({ plan, config }: ManagedExperienceProps) {
       {...resolveExperienceTrackingAttributes(plan.attribution)}
       style={{ display: 'contents' }}
     >
-      {renderItems(groupScopeRuns(plan.nodes), config)}
+      {renderItems(groupScopeRuns(plan.nodes, plan.attribution), plan.attribution, config)}
     </section>
   );
 }
 
-// `groupScopeRuns` returns the sibling list as nodes and nested runs. Given a slot's reference, it
-// wraps the whole list in the slot's run.
-function renderItems(items: ReferenceRunItem[], config: Config): ReactNode {
+// `groupScopeRuns` takes the plan's attribution and returns the sibling list as nodes and nested
+// runs, including the slot run, which comes from the children.
+function renderItems(
+  items: ReferenceRunItem[],
+  attribution: PlanAttribution | undefined,
+  config: Config
+): ReactNode {
   return items.map((item, index) => {
     if (item.kind === 'run') {
       return (
@@ -1032,7 +1040,7 @@ function renderItems(items: ReferenceRunItem[], config: Config): ReactNode {
           {...resolveExperienceTrackingAttributes(item.reference)}
           style={{ display: 'contents' }}
         >
-          {renderItems(item.items, config)}
+          {renderItems(item.items, attribution, config)}
         </div>
       );
     }
@@ -1041,7 +1049,7 @@ function renderItems(items: ReferenceRunItem[], config: Config): ReactNode {
     const slots = Object.fromEntries(
       Object.entries(item.node.slots).map(([name, nodes]) => [
         name,
-        renderItems(groupScopeRuns(nodes, item.node.attribution?.slots[name]), config),
+        renderItems(groupScopeRuns(nodes, attribution), attribution, config),
       ])
     );
     return resolved.status === 'resolved' ? (
@@ -1083,7 +1091,8 @@ const config: Config = {
 
 The application owns the wrappers here, so it wraps each run, including the slot runs and the runs
 inside a node's slots, the way the renderer does in the other options. A slot with no children has no
-run, so it gets no wrapper. Without a slot reference, `groupScopeRuns` returns no slot run.
+run, so it gets no wrapper. `groupScopeRuns` finds the slot run from the children's own references, so
+it needs only the plan's attribution.
 
 Use it when:
 
