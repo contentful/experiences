@@ -1021,7 +1021,8 @@ function ManagedExperience({ plan, config }: ManagedExperienceProps) {
   );
 }
 
-// `groupScopeRuns` returns the sibling list as nodes and nested runs.
+// `groupScopeRuns` returns the sibling list as nodes and nested runs. Given a slot's reference, it
+// wraps the whole list in the slot's run.
 function renderItems(items: ReferenceRunItem[], config: Config): ReactNode {
   return items.map((item, index) => {
     if (item.kind === 'run') {
@@ -1040,7 +1041,7 @@ function renderItems(items: ReferenceRunItem[], config: Config): ReactNode {
     const slots = Object.fromEntries(
       Object.entries(item.node.slots).map(([name, nodes]) => [
         name,
-        renderItems(groupScopeRuns(nodes), config),
+        renderItems(groupScopeRuns(nodes, item.node.attribution?.slots[name]), config),
       ])
     );
     return resolved.status === 'resolved' ? (
@@ -1063,21 +1064,26 @@ const config: Config = {
 <!-- Rendered output -->
 <section style="display: contents" data-ctfl-attribution="{…}" data-ctfl-refs="experience">
   <main class="page">
-    <section class="hero">…</section>
-    <div style="display: contents" data-ctfl-refs="fragment-1">
-      <aside class="banner">
-        <h2>…</h2>
-        <div style="display: contents" data-ctfl-refs="fragment-2">
-          <button class="cta">…</button>
-        </div>
-      </aside>
+    <div style="display: contents" data-ctfl-refs="slot-1">
+      <section class="hero">…</section>
+      <div style="display: contents" data-ctfl-refs="fragment-1">
+        <aside class="banner">
+          <h2>…</h2>
+          <div style="display: contents" data-ctfl-refs="slot-2">
+            <div style="display: contents" data-ctfl-refs="fragment-2">
+              <button class="cta">…</button>
+            </div>
+          </div>
+        </aside>
+      </div>
     </div>
   </main>
 </section>
 ```
 
-The application owns the wrappers here, so it wraps each Fragment run, including the runs inside a
-node's slots, the way the renderer does in the other options.
+The application owns the wrappers here, so it wraps each run, including the slot runs and the runs
+inside a node's slots, the way the renderer does in the other options. A slot with no children has no
+run, so it gets no wrapper. Without a slot reference, `groupScopeRuns` returns no slot run.
 
 Use it when:
 
