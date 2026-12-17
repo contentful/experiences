@@ -484,7 +484,7 @@ export async function resolveExperience(
     options.sourceMap ?? (isPlainPayload ? payload.extensions?.sourceMap : undefined);
   if (sourceMap) {
     plan.sourceMap = sourceMap;
-    const attribution = resolveAttribution(sourceMap, nodes, log);
+    const attribution = resolveAttribution(sourceMap, nodes, log, plan.experienceId);
     if (attribution) plan.attribution = attribution;
   }
   const personalization = isPlainPayload ? payload.extensions?.personalization : undefined;

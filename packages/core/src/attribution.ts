@@ -1,20 +1,33 @@
 import type { DebugLogger } from './debug-logger.js';
 import type {
+  ExperienceReference,
   ExperienceSourceMap,
   NodeAttribution,
+  NodeReference,
   PlanAttribution,
   PortableRenderNode,
-  ScopeAttribution,
+  ReferenceAttribution,
+  ReferenceKind,
 } from './types.js';
 
 const SUPPORTED_VERSION = 1;
 
-type EntityKind = ScopeAttribution['entityKind'];
-type VariantFields = Pick<ScopeAttribution, 'optimizationId' | 'variantId' | 'variantIndex'>;
+type EntityKind = ExperienceReference['kind'];
+type EntryReference = ExperienceReference | NodeReference;
+type VariantFields = Pick<ExperienceReference, 'optimizationId' | 'variantId' | 'variantIndex'>;
 type Rec = Record<string, unknown>;
 type PathSegment = string | number;
 
-const DEFINING_LAYER_KIND: Record<EntityKind, string> = {
+const REFERENCE_KINDS: ReadonlySet<string> = new Set<ReferenceKind>([
+  'Experience',
+  'ExperienceFragment',
+  'InlineExperienceFragment',
+  'ExperienceTemplate',
+  'Component',
+  'Slot',
+]);
+
+const DEFINING_LAYER_KIND: Record<EntityKind, ReferenceKind> = {
   Experience: 'ExperienceTemplate',
   ExperienceFragment: 'Component',
 };
@@ -40,22 +53,27 @@ function isPath(value: unknown): value is PathSegment[] {
   return Array.isArray(value) && value.every((s) => typeof s === 'string' || Number.isInteger(s));
 }
 
+function isEntityKind(kind: ReferenceKind): kind is EntityKind {
+  return kind === 'Experience' || kind === 'ExperienceFragment';
+}
+
+function isNodeKind(kind: ReferenceKind | undefined): boolean {
+  return kind === 'Component' || kind === 'ExperienceTemplate';
+}
+
+/** A source-map layer row that can be referenced: a known kind with an id. */
 interface Layer {
   record: Rec;
-  kind: string | undefined;
-  id: string | undefined;
+  kind: ReferenceKind;
+  id: string;
 }
 
 function parseLayer(value: unknown): Layer | undefined {
   const record = asRecord(value);
-  if (record === undefined) return undefined;
-  return { record, kind: asString(record.kind), id: asString(record.id) };
-}
-
-function scopeKind(layer: Layer): EntityKind | undefined {
-  if (layer.kind === 'Experience') return 'Experience';
-  if (layer.kind === 'ExperienceFragment') return 'ExperienceFragment';
-  return undefined;
+  const kind = asString(record?.kind);
+  const id = asString(record?.id);
+  if (record === undefined || kind === undefined || id === undefined) return undefined;
+  return REFERENCE_KINDS.has(kind) ? { record, kind: kind as ReferenceKind, id } : undefined;
 }
 
 interface Context {
@@ -65,9 +83,11 @@ interface Context {
   entries: unknown[];
   dataAssemblies: unknown[];
   log: DebugLogger;
-  scopes: Record<string, ScopeAttribution>;
-  scopeEntries: Map<ScopeAttribution, Set<string>>;
+  references: Record<string, ReferenceAttribution>;
+  referenceEntries: Map<string, Set<string>>;
+  variantFields: Map<number, VariantFields>;
   bindingEntries: Map<string, readonly string[]>;
+  experience: string | undefined;
 }
 
 function createContext(sourceMap: ExperienceSourceMap, log: DebugLogger): Context | undefined {
@@ -88,89 +108,33 @@ function createContext(sourceMap: ExperienceSourceMap, log: DebugLogger): Contex
     entries: Array.isArray(map.entries) ? map.entries : [],
     dataAssemblies: Array.isArray(map.dataAssemblies) ? map.dataAssemblies : [],
     log,
-    scopes: {},
-    scopeEntries: new Map(),
+    references: {},
+    referenceEntries: new Map(),
+    variantFields: new Map(),
     bindingEntries: new Map(),
+    experience: undefined,
   };
 }
 
-interface ChainScope {
-  row: number;
-  layer: Layer;
-  entityId: string;
-  kind: EntityKind;
-  entityKindId: string | undefined;
-}
+function readVariant(ctx: Context, row: number, layer: Layer): VariantFields {
+  const cached = ctx.variantFields.get(row);
+  if (cached !== undefined) return cached;
 
-function reportableScopes(ctx: Context, chain: number[]): ChainScope[] {
-  const outerFirst = [...chain].reverse();
-  const scopes: ChainScope[] = [];
-
-  for (const [position, row] of outerFirst.entries()) {
-    const layer = ctx.layers[row];
-    const kind = layer === undefined ? undefined : scopeKind(layer);
-    if (layer?.id === undefined || kind === undefined) continue;
-    if (scopes.some((scope) => scope.row === row)) continue;
-
-    const innerRow = outerFirst[position + 1];
-    const innerLayer = innerRow === undefined ? undefined : ctx.layers[innerRow];
-    const definesThisScope = innerLayer?.kind === DEFINING_LAYER_KIND[kind];
-
-    scopes.push({
-      row,
-      layer,
-      entityId: layer.id,
-      kind,
-      entityKindId: definesThisScope ? innerLayer?.id : undefined,
-    });
-  }
-  return scopes;
-}
-
-function occurrenceKey(row: number, listPath: string, runStart: number): string {
-  return `s${row}@${listPath}#${runStart}`;
-}
-
-function readVariant(ctx: Context, scope: ChainScope): VariantFields {
-  const refs = scope.layer.record.variants;
-  if (!Array.isArray(refs) || refs.length === 0) return { variantId: 'default' };
+  const fields: VariantFields = { variantId: 'default' };
+  ctx.variantFields.set(row, fields);
+  const refs = layer.record.variants;
+  if (!Array.isArray(refs) || refs.length === 0) return fields;
   if (refs.length > 1) {
-    ctx.log.log(`layer "${scope.entityId}" lists ${refs.length} variants; using the first`);
+    ctx.log.log(`layer "${layer.id}" lists ${refs.length} variants; using the first`);
   }
 
   const variant = rowAt(ctx.variants, refs[0]);
   const optimizationId = asString(variant?.optimizationId);
-  const variantId = asString(variant?.variantId) ?? 'default';
   const variantIndex = variant?.variantIndex;
-
-  const fields: VariantFields = { variantId };
+  fields.variantId = asString(variant?.variantId) ?? 'default';
   if (optimizationId !== undefined) fields.optimizationId = optimizationId;
   if (typeof variantIndex === 'number') fields.variantIndex = variantIndex;
   return fields;
-}
-
-function buildScope(
-  ctx: Context,
-  scope: ChainScope,
-  key: string,
-  parentExperience: ScopeAttribution | undefined
-): ScopeAttribution {
-  const attribution: ScopeAttribution = {
-    key,
-    entityId: scope.entityId,
-    entityKind: scope.kind,
-    ...readVariant(ctx, scope),
-  };
-  if (scope.entityKindId !== undefined) {
-    attribution.entityKindId = scope.entityKindId;
-  }
-  if (scope.kind === 'ExperienceFragment' && parentExperience !== undefined) {
-    attribution.parentExperienceId = parentExperience.entityId;
-    if (parentExperience.variantId !== undefined) {
-      attribution.parentVariantId = parentExperience.variantId;
-    }
-  }
-  return attribution;
 }
 
 function entriesBoundAt(ctx: Context, assemblyRow: number, path: PathSegment[]): readonly string[] {
@@ -179,14 +143,16 @@ function entriesBoundAt(ctx: Context, assemblyRow: number, path: PathSegment[]):
   if (cached !== undefined) return cached;
 
   const found = new Set<string>();
-  const visited = new Set<string>();
+  // Assembly rows currently being followed. A path can grow on every step of a cycle, so
+  // the row alone is the cycle guard.
+  const active = new Set<number>();
 
   const followAssembly = (row: number, path: PathSegment[]): void => {
-    const visitKey = `${row}|${JSON.stringify(path)}`;
     const assembly = asRecord(ctx.dataAssemblies[row]);
-    if (assembly === undefined || visited.has(visitKey)) return;
-    visited.add(visitKey);
+    if (assembly === undefined || active.has(row)) return;
+    active.add(row);
     walk(assembly.return, path);
+    active.delete(row);
   };
 
   const walkLeaf = (leaf: Rec, path: PathSegment[]): void => {
@@ -242,99 +208,274 @@ function readNodeEntries(ctx: Context, entry: Rec): string[] {
   return [...ids];
 }
 
-function addScopeEntries(ctx: Context, scope: ScopeAttribution, entryIds: string[]): void {
-  const owned = ctx.scopeEntries.get(scope) ?? new Set<string>();
+function addEntries(ctx: Context, key: string, entryIds: string[]): void {
+  const owned = ctx.referenceEntries.get(key) ?? new Set<string>();
   for (const id of entryIds) owned.add(id);
-  ctx.scopeEntries.set(scope, owned);
+  ctx.referenceEntries.set(key, owned);
 }
 
+/** The node's layer rows, outermost first. Delivery lists them innermost first. */
 function readChain(entry: Rec): number[] {
   const { layers } = entry;
-  return Array.isArray(layers) && layers.every(Number.isInteger) ? (layers as number[]) : [];
+  if (!Array.isArray(layers) || !layers.every(Number.isInteger)) return [];
+  return [...new Set([...(layers as number[])].reverse())];
+}
+
+// Keys are opaque DOM tokens. Escape separators and control characters in slot
+// names so whitespace splitting and HTML round trips preserve the same key.
+function slotListPath(listPath: string, index: number, slotName: string): string {
+  const slotPath = slotName.replace(/[%/\s\p{Cc}]/gu, (part) => encodeURIComponent(part));
+  return `${listPath}/${index}.${slotPath}`;
+}
+
+/** Where a node sits in the plan, and the attributed node around it. */
+interface Placement {
+  parent: AttributedNode | undefined;
+  /** The parent's slot this node is in. Unset when `parent` is not the direct owner. */
+  slotName: string | undefined;
+  previous: AttributedNode | undefined;
+  listPath: string;
+  index: number;
+}
+
+/** One attributed node's chain: per position, its layer row, key and whether that key is a run. */
+interface AttributedNode {
+  rows: number[];
+  keys: (string | undefined)[];
+  runs: boolean[];
+  attribution: NodeAttribution;
+}
+
+function chainKey(
+  ctx: Context,
+  rows: number[],
+  position: number,
+  ownAt: number,
+  inherited: number,
+  at: Placement,
+  samePrefix: boolean
+): { key: string | undefined; run: boolean } {
+  const row = rows[position]!;
+  const layer = ctx.layers[row];
+  const { parent, previous } = at;
+  if (layer === undefined) return { key: undefined, run: true };
+  if (parent !== undefined && position < inherited) {
+    return { key: parent.keys[position], run: parent.runs[position]! };
+  }
+  if (position === 0 && layer.kind === 'Experience') return { key: `e${row}`, run: true };
+  if (
+    parent !== undefined &&
+    at.slotName !== undefined &&
+    position === parent.rows.length &&
+    inherited === parent.rows.length &&
+    layer.kind === 'Slot' &&
+    layer.id === at.slotName
+  ) {
+    return { key: parent.attribution.slots[at.slotName], run: true };
+  }
+  if (position === ownAt) return { key: `n${row}@${at.listPath}#${at.index}`, run: false };
+  const reused =
+    samePrefix && previous?.rows[position] === row && previous.runs[position] === true
+      ? previous.keys[position]
+      : undefined;
+  return { key: reused ?? `r${row}@${at.listPath}#${at.index}`, run: true };
+}
+
+function buildReference(
+  ctx: Context,
+  key: string,
+  rows: number[],
+  position: number,
+  layer: Layer,
+  nodeId: string | undefined,
+  rootExperience: ExperienceReference | undefined
+): ReferenceAttribution {
+  const { kind, id } = layer;
+  if (isEntityKind(kind)) {
+    const reference: ExperienceReference = {
+      key,
+      kind,
+      id,
+      entityId: id,
+      ...readVariant(ctx, rows[position]!, layer),
+    };
+    const inner = ctx.layers[rows[position + 1] ?? -1];
+    if (inner?.kind === DEFINING_LAYER_KIND[kind]) reference.entityKindId = inner.id;
+    if (kind === 'ExperienceFragment' && rootExperience !== undefined) {
+      reference.parentExperienceId = rootExperience.entityId;
+      reference.parentVariantId = rootExperience.variantId;
+    }
+    return reference;
+  }
+  if (kind === 'Component' || kind === 'ExperienceTemplate') {
+    return nodeId === undefined ? { key, kind, id } : { key, kind, id, nodeId };
+  }
+  return { key, kind, id };
 }
 
 function attributeNode(
   ctx: Context,
   node: PortableRenderNode,
-  parentKeys: Map<number, string>,
-  previousKeys: Map<number, string>,
-  listPath: string,
-  index: number
-): Map<number, string> | undefined {
-  const entry = node.nodeId === undefined ? undefined : asRecord(ctx.nodes[node.nodeId]);
+  at: Placement
+): AttributedNode | undefined {
+  const entry =
+    node.nodeId === undefined
+      ? undefined
+      : Object.hasOwn(ctx.nodes, node.nodeId)
+        ? asRecord(ctx.nodes[node.nodeId])
+        : undefined;
   if (entry === undefined) return undefined;
-  const scopes = reportableScopes(ctx, readChain(entry));
-  if (scopes.length === 0) return undefined;
+  const rows = readChain(entry);
+  const { parent, previous } = at;
 
-  const keys = new Map<number, string>();
-  const attribution: NodeAttribution = { scopes: [], roots: [] };
-  let parentExperience: ScopeAttribution | undefined;
-  let nearest: ScopeAttribution | undefined;
-
-  // A sibling's key is only reusable while every enclosing scope matches as well.
-  const previousScopes = previousKeys.entries();
-  let sameOccurrencePrefix = true;
-
-  for (const scope of scopes) {
-    const previous = previousScopes.next().value;
-    sameOccurrencePrefix &&= previous?.[0] === scope.row;
-
-    const isRoot = !parentKeys.has(scope.row);
-    const key: string =
-      parentKeys.get(scope.row) ??
-      (sameOccurrencePrefix ? previous?.[1] : undefined) ??
-      occurrenceKey(scope.row, listPath, index);
-    sameOccurrencePrefix &&= previous?.[1] === key;
-    keys.set(scope.row, key);
-
-    nearest = ctx.scopes[key] ??= buildScope(ctx, scope, key, parentExperience);
-    attribution.scopes.push(nearest);
-    if (isRoot) attribution.roots.push(nearest);
-    if (scope.kind === 'Experience' && parentExperience === undefined) parentExperience = nearest;
+  let inherited = 0;
+  while (parent !== undefined && inherited < parent.rows.length) {
+    if (rows[inherited] !== parent.rows[inherited]) break;
+    inherited += 1;
   }
+
+  // The node's own reference is the innermost layer of its chain, when that layer is a
+  // Component or Template the node does not inherit from its parent. A chain that ends in any
+  // other layer has no own reference: every layer in it is an ordinary, hierarchically nested run.
+  const last = rows.length - 1;
+  const ownAt = last >= inherited && isNodeKind(ctx.layers[rows[last]!]?.kind) ? last : -1;
+
+  const keys: (string | undefined)[] = [];
+  const runs: boolean[] = [];
+  // A sibling's run key is only reusable while every enclosing layer matches as well.
+  let samePrefix = previous !== undefined;
+  let rootExperience: ExperienceReference | undefined;
+  let planKey: string | undefined;
+
+  for (const [position, row] of rows.entries()) {
+    const { key, run } = chainKey(ctx, rows, position, ownAt, inherited, at, samePrefix);
+    samePrefix &&=
+      previous?.rows[position] === row && previous.keys[position] === key && position !== ownAt;
+    keys.push(key);
+    runs.push(run);
+
+    const layer = ctx.layers[row];
+    if (key === undefined || layer === undefined) continue;
+    const nodeId = position === ownAt ? node.nodeId : undefined;
+    const reference = (ctx.references[key] ??= buildReference(
+      ctx,
+      key,
+      rows,
+      position,
+      layer,
+      nodeId,
+      rootExperience
+    ));
+    if (reference.kind === 'Experience' && rootExperience === undefined) {
+      rootExperience = reference as ExperienceReference;
+    }
+    if (position === 0 && layer.kind === 'Experience') {
+      planKey = key;
+      ctx.experience ??= key;
+    }
+  }
+
+  const nodeKeys = [...new Set(keys.filter((key) => key !== undefined))];
+  if (nodeKeys.length === 0) return undefined;
+
+  const parentKeys = new Set(parent?.attribution.keys);
+  const slots: Record<string, string> = {};
+  for (const slotName of Object.keys(node.slots).sort()) {
+    const key = `s@${slotListPath(at.listPath, at.index, slotName)}`;
+    ctx.references[key] ??= { key, kind: 'Slot', id: slotName };
+    slots[slotName] = key;
+  }
+  const attribution: NodeAttribution = {
+    keys: nodeKeys,
+    roots: nodeKeys.filter((key) => !parentKeys.has(key) && key !== planKey),
+    slots,
+  };
 
   const entryIds = readNodeEntries(ctx, entry);
-  if (entryIds.length > 0 && nearest !== undefined) {
-    attribution.entryIds = entryIds;
-    addScopeEntries(ctx, nearest, entryIds);
+  if (entryIds.length > 0) {
+    const nearestEntity = nodeKeys.findLast((key) => isEntityKind(ctx.references[key]!.kind));
+    if (nearestEntity !== undefined) addEntries(ctx, nearestEntity, entryIds);
+    // Entries belong to the nearest enclosing entity (Experience or Fragment). A Component or
+    // Template reference, own or run, takes them only while it sits inside that same entity.
+    let enclosing: string | undefined;
+    for (const [position, key] of keys.entries()) {
+      if (key === undefined) continue;
+      const kind = ctx.references[key]!.kind;
+      if (isEntityKind(kind)) enclosing = key;
+      else if (
+        isNodeKind(kind) &&
+        enclosing === nearestEntity &&
+        (position === ownAt || runs[position])
+      ) {
+        addEntries(ctx, key, entryIds);
+      }
+    }
   }
+
   node.attribution = attribution;
-  return keys;
+  return { rows, keys, runs, attribution };
 }
 
 function assignSiblings(
   ctx: Context,
   siblings: PortableRenderNode[],
-  parentKeys: Map<number, string>,
-  listPath = ''
+  parent: AttributedNode | undefined,
+  slotName: string | undefined,
+  listPath: string
 ): void {
-  let previousKeys = new Map<number, string>();
+  let previous: AttributedNode | undefined;
   for (const [index, node] of siblings.entries()) {
-    const ownKeys = attributeNode(ctx, node, parentKeys, previousKeys, listPath, index);
-    previousKeys = ownKeys ?? new Map();
+    const own = attributeNode(ctx, node, { parent, slotName, previous, listPath, index });
+    previous = own;
 
-    for (const [slotName, children] of Object.entries(node.slots)) {
-      // Scope keys are opaque DOM tokens. Escape separators and control characters
-      // so whitespace splitting and HTML round trips preserve the same key.
-      const slotPath = slotName.replace(/[%/\s\p{Cc}]/gu, (part) => encodeURIComponent(part));
-      assignSiblings(ctx, children, ownKeys ?? parentKeys, `${listPath}/${index}.${slotPath}`);
+    // Sorted, so key and record order never depend on the payload's property order.
+    for (const name of Object.keys(node.slots).sort()) {
+      const children = node.slots[name]!;
+      const childPath = slotListPath(listPath, index, name);
+      assignSiblings(ctx, children, own ?? parent, own ? name : undefined, childPath);
     }
   }
 }
 
+function readIdentity(ctx: Context, experienceId: string): string {
+  const selections: [string, string][] = [];
+  for (const [row, layer] of ctx.layers.entries()) {
+    const refs = layer?.record.variants;
+    if (layer === undefined || !Array.isArray(refs) || refs.length === 0) continue;
+    selections.push([layer.id, readVariant(ctx, row, layer).variantId]);
+  }
+  return JSON.stringify([experienceId, ...selections]);
+}
+
+/**
+ * Resolve every reference in a plan from its source map, and write each
+ * attributed node's `attribution`. Keys derive from plan structure only (list
+ * path, slot name, sibling index and layer row), so the same payload always
+ * gives the same keys and records in the same order.
+ */
 export function resolveAttribution(
   sourceMap: ExperienceSourceMap | undefined,
   nodes: PortableRenderNode[],
-  log: DebugLogger
+  log: DebugLogger,
+  experienceId?: string
 ): PlanAttribution | undefined {
   if (sourceMap === undefined) return undefined;
   const ctx = createContext(sourceMap, log);
   if (ctx === undefined) return undefined;
 
-  assignSiblings(ctx, nodes, new Map());
-  for (const [scope, ids] of ctx.scopeEntries) scope.entryIds = [...ids];
+  assignSiblings(ctx, nodes, undefined, undefined, '');
 
-  const scopes = Object.values(ctx.scopes);
-  for (const scope of scopes) Object.freeze(scope);
-  return scopes.length > 0 ? { scopes: ctx.scopes } : undefined;
+  const references = Object.values(ctx.references);
+  if (references.length === 0) return undefined;
+  for (const reference of references) {
+    const ids = ctx.referenceEntries.get(reference.key);
+    // Only Experience, Fragment, Component and Template keys ever collect entries.
+    if (ids !== undefined) (reference as EntryReference).entryIds = [...ids].sort();
+    Object.freeze(reference);
+  }
+
+  const attribution: PlanAttribution = { references: ctx.references };
+  if (ctx.experience !== undefined) attribution.experience = ctx.experience;
+  if (experienceId !== undefined) attribution.identity = readIdentity(ctx, experienceId);
+  return attribution;
 }
