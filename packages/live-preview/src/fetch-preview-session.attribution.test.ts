@@ -60,6 +60,9 @@ const respond = (body: unknown) => new globalThis.Response(JSON.stringify(body),
 const fetchPlan = () =>
   fetchPreviewSession(experienceOptions, { previewToken: 'preview-token' }, resolveOptions);
 
+const entityIds = (plan: Awaited<ReturnType<typeof fetchPlan>>) =>
+  Object.values(plan.attribution!.references).flatMap((r) => ('entityId' in r ? [r.entityId] : []));
+
 describe('fetchPreviewSession attribution', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -71,7 +74,7 @@ describe('fetchPreviewSession attribution', () => {
 
     const plan = await fetchPlan();
 
-    expect(plan.nodes[0]!.attribution!.scopes.map((s) => s.entityId)).toEqual(['exp-a']);
+    expect(entityIds(plan)).toEqual(['exp-a']);
     expect(plan.diagnostics).toEqual([]);
   });
 
@@ -83,8 +86,8 @@ describe('fetchPreviewSession attribution', () => {
     const second = await fetchPlan();
 
     expect(first.nodes[0]!.nodeId).toBe(second.nodes[0]!.nodeId);
-    expect(first.nodes[0]!.attribution!.scopes[0]!.entityId).toBe('exp-a');
-    expect(second.nodes[0]!.attribution!.scopes[0]!.entityId).toBe('exp-b');
+    expect(entityIds(first)).toEqual(['exp-a']);
+    expect(entityIds(second)).toEqual(['exp-b']);
   });
 
   it('clears attribution when an update carries no source map', async () => {
