@@ -2,7 +2,7 @@
 
 > ⚠️ **Alpha.** Published to npm. APIs are unstable and will change.
 
-Upgrading an existing app? See the [migration guide](./docs/migrating-to-runtime-backed-adapters.md).
+Upgrading an existing app? See the [migration guide](./docs/migrating-to-runtime-backed-adapters.md), or hand it to your AI assistant with the [AI migration prompt](./docs/ai-migration-prompt.md).
 
 A renderer SDK for Contentful's **Experience Orchestration (ExO)**. You bring a design system; the SDK takes the Experience payload from the Experience Delivery API (XDA) and renders it.
 
