@@ -14,15 +14,18 @@ longer leave those concerns to your application.
 The SDK is pre-1.0, so breaking changes ship in minor versions. Find your use case below and apply
 only the sections listed for it.
 
-| Your app                                                               | Apply sections |
-| ---------------------------------------------------------------------- | -------------- |
-| React or Next.js, server rendering only (`fetchExperience` + renderer) | 1              |
-| React client-side rendering (Vite, SPA)                                | 1, 2           |
-| Uses Live Preview                                                      | 3              |
-| Uses `@contentful/experiences-node` or `-web` directly                 | 4              |
-| Implements its own Node request, `CoreStates` or `Signals`             | 5              |
+| Your app                                                    | Apply sections |
+| ----------------------------------------------------------- | -------------- |
+| Next.js (App Router or Pages Router)                        | 1, 7           |
+| React, server rendering only (`fetchExperience` + renderer) | 1              |
+| React client-side rendering (Vite, SPA)                     | 1, 2           |
+| Uses Live Preview                                           | 3              |
+| Uses `@contentful/experiences-node` or `-web` directly      | 4              |
+| Implements its own Node request, `CoreStates` or `Signals`  | 5              |
 
-Moving to the managed React or Next.js APIs is optional. See [What is new](#6-what-is-new-not-breaking).
+Next.js apps should move to the new `@contentful/experiences-nextjs` package. See
+[Moving a Next.js app](#7-moving-a-nextjs-app-to-contentfulexperiences-nextjs). For other React
+apps, the managed APIs are optional. See [What is new](#6-what-is-new-not-breaking).
 
 To let an AI coding assistant apply these changes for you, use the [AI migration prompt](./ai-migration-prompt.md).
 
@@ -262,3 +265,70 @@ const { ExperiencesRoot, Experience } = createExperiences({ config: experienceCo
   <Experience destinationId={destinationId} path={path} loadingFallback={<p>Loading…</p>} />
 </ExperiencesRoot>;
 ```
+
+## 7. Moving a Next.js app to `@contentful/experiences-nextjs`
+
+`@contentful/experiences-nextjs` is the recommended way to use the SDK with Next.js. It loads one
+Experience per request and handles redirects, not-found, the page event, consent, the visitor
+identity cookie and Live Preview. `@contentful/experiences-react` remains the package for React apps
+that do not use Next.js.
+
+### Requirements
+
+- `next` 15.5 or a later 15.x release, `react` and `react-dom` 19.
+- `@contentful/experiences-live-preview` if you use Live Preview.
+- Remove `@contentful/experiences-react` and `@contentful/experiences-web` from your dependencies
+  once nothing imports them. The Next.js package depends on them.
+
+### Imports
+
+| Before                                          | After                                                               |
+| ----------------------------------------------- | ------------------------------------------------------------------- |
+| `@contentful/experiences-react`                 | `@contentful/experiences-nextjs/server`                             |
+| `@contentful/experiences-react/client`          | `@contentful/experiences-nextjs/client`                             |
+| `@contentful/experiences-react/custom-renderer` | `@contentful/experiences-nextjs/custom-renderer`                    |
+| `@contentful/experiences-web`                   | State and action hooks from `@contentful/experiences-nextjs/client` |
+
+The package root exports nothing. Always import a subpath. The registry module and registered
+components import from `/client`, because the managed setup also renders them in the browser.
+`/server` loads the Node SDK, so import it only from server-only files.
+
+### Steps
+
+1. **Bind the configuration once.**
+   - Create a client module with `bindAppRouterClientExperiences` and a server module with
+     `bindAppRouterServerExperiences`.
+   - Pass the client module's `ExperiencesRoot` and `Experience` to the server binding.
+   - Move each route's selector logic into the server binding's `request.experience` function,
+     which receives the request URL.
+
+   See the [App Router setup](../packages/adapter-nextjs/README.md#app-router) and
+   [`examples/nextjs`](../examples/nextjs).
+
+2. **Add `middleware.ts`** with `createExperiencesContextHandler()`. Its matcher must cover every
+   route that renders the bound components. The Pages Router does not need it.
+3. **Replace each route's fetch and renderer code** with `<ExperiencesRoot><Experience /></ExperiencesRoot>`
+   and `export const dynamic = 'force-dynamic'`.
+   - The bound `Experience` handles not-found and Destination redirects, so remove that code.
+   - Remove `generateStaticParams` and static caching from these routes.
+4. **Live Preview:** configure `preview` in both bindings, with `createLivePreviewClient` in the
+   client module, and delete `fetchPreviewSession` branches and Live Preview client components.
+   Preview activates when the URL has a `preview_session_id`. A draft preview outside Live Preview
+   (for example `draftMode()` with a Preview API token) has no managed equivalent. Keep it as an
+   explicit `fetchExperience` with `{ accessToken: previewToken, host: PREVIEW_HOST }`.
+5. **Web SDK:** delete any `new ContentfulExperiences()` from `@contentful/experiences-web`.
+   - `ExperiencesRoot` creates the only Web SDK instance on the page.
+   - Use `useExperiencesActions`, `useConsentState`, `useProfileState` and the other state hooks
+     inside the root instead.
+   - The root sends the initial page event, so remove code that sent one on load.
+6. **Personalization events:** remove page events the app built for `personalization.events`.
+   Customize the SDK-built page with `request.pagePayload`. The managed setup sends a page event on
+   every request. Return `personalization: { events: [] }` in a route's selector to send none.
+7. **Browser credentials:** the client module needs browser-visible credentials
+   (`NEXT_PUBLIC_*`). Use a delivery token scoped for public use, or a proxy `host`.
+
+For the Pages Router, use `bindPagesRouterServerExperiences` in `getServerSideProps` and
+`bindPagesRouterExperiences` in a client module, and render `ExperiencesRoot` in `_app`. See the
+[Pages Router setup](../packages/adapter-nextjs/README.md#pages-router).
+
+Section 1 still applies: registered components must forward the injected tracking attributes.
