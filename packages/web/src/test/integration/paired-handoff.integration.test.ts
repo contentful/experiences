@@ -200,6 +200,8 @@ describe('paired XDA evaluation and Web delivery', () => {
     ]);
 
     expect(prepared.plan?.personalization?.profile?.id).toBe('preview-profile');
+    expect(prepared.handoff.plan).toBeDefined();
+    expect(prepared.handoff.plan?.personalization).toBeUndefined();
     expect(prepared.handoff.profileId).toBe('preview-profile');
     expect(upsert).not.toHaveBeenCalled();
     const previewBody = vi.mocked(payloadRuntime.fetchExperiencePayload).mock.calls[0]![0]

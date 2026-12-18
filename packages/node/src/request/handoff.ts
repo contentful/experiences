@@ -4,6 +4,7 @@ import {
   type BuiltFetchExperienceOptions,
   type EventProfile,
   type ExperiencesHandoff,
+  projectHandoffPlan,
   type FetchExperienceForHandoffResult,
   type OptimizationEventStreamEvent,
   type FetchExperienceOptions,
@@ -11,7 +12,7 @@ import {
 } from '@contentful/experiences-runtime';
 import type { DestinationRedirectResult } from '@contentful/experiences-client';
 import type { BuiltFetchOptions } from './personalization.js';
-import type { ExperiencePayload } from '@contentful/experiences-sdk-core';
+import type { ExperiencePayload, PortableRenderPlan } from '@contentful/experiences-sdk-core';
 import type { ContentfulExperiences } from '../sdk/contentful-experiences.js';
 import type { RequestPersonalization } from './personalization.js';
 import type { RequestRuntime } from './types.js';
@@ -22,6 +23,15 @@ type HandoffIdentity = Pick<RequestRuntime, 'locale' | 'isPreview'> & {
   setProfile(profile: EventProfile): void;
 };
 /** Produce only the actual hybrid transfer's exact finalized event aggregate. */
+/** The result for a resolved plan: the full plan for the server and its projection in the handoff. */
+export const withHandoffPlan = (
+  handoff: ExperiencesHandoff,
+  plan: PortableRenderPlan
+): FetchExperienceForHandoffResult => ({
+  handoff: { ...handoff, plan: projectHandoffPlan(plan) },
+  plan,
+});
+
 export async function fetchHandoff(
   runtime: ContentfulExperiences,
   identity: HandoffIdentity,
@@ -101,7 +111,7 @@ export async function fetchHandoff(
     }
     const plan = await runtime.resolveExperience(payload, resolve);
     assertCurrent();
-    return { handoff, plan };
+    return withHandoffPlan(handoff, plan);
   } catch (error) {
     assertCurrent();
     return { handoff, error };

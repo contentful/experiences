@@ -23,6 +23,8 @@ export abstract class WebHandoffRuntime<
   TConfig extends RuntimeConfig,
 > extends WebEventRuntime<TConfig> {
   private currentInitialization: HandoffInitialization | undefined;
+  private releaseHandoffReferences = (): void => undefined;
+  private referencedHandoff: unknown;
   private readonly consumedHandoffs = new Set<string>();
   protected readonly currentPage = new AcceptedCurrentPageTracker();
 
@@ -62,6 +64,16 @@ export abstract class WebHandoffRuntime<
     if (this.isPreview) return this.skipPreviewEvent('hydrateAndTrackCurrentPage', [routeKey]);
     requireRouteKey(routeKey);
     const parsed = parseExperiencesHandoffEnvelope(handoff, this);
+    // Reference attribution is plan data, written before any hydration reads or tracks it.
+    // A repeat call with the same handoff object has nothing new to write.
+    if (handoff !== this.referencedHandoff) {
+      this.referencedHandoff = handoff;
+      this.references.batch(() => {
+        this.releaseHandoffReferences();
+        this.releaseHandoffReferences =
+          parsed.plan === undefined ? () => undefined : this.references.setPlan(parsed.plan);
+      });
+    }
     const hasPage =
       parsed.replay?.events.some(
         (event) =>
@@ -233,6 +245,7 @@ export abstract class WebHandoffRuntime<
   }
 
   protected clearCurrentPage(): void {
+    this.releaseHandoffReferences();
     this.currentInitialization = undefined;
     this.consumedHandoffs.clear();
     this.currentPage.reset();
