@@ -1,5 +1,5 @@
 import type { DirectEventBindings } from './event-methods.js';
-import { assertHandoffRequest, fetchHandoff } from './handoff.js';
+import { assertHandoffRequest, fetchHandoff, withHandoffPlan } from './handoff.js';
 import { RequestPersonalization, type BuiltFetchOptions } from './personalization.js';
 import {
   assertExperienceSelector,
@@ -255,7 +255,7 @@ export class RequestBoundExperiences implements RequestRuntime {
         const result = await this.fetchExperience(options, resolve);
         return 'redirect' in result
           ? { handoff, redirect: result.redirect }
-          : { handoff, plan: result };
+          : withHandoffPlan(handoff, result);
       } catch (error) {
         this.assertActive();
         return { handoff, error };
@@ -278,7 +278,9 @@ export class RequestBoundExperiences implements RequestRuntime {
               this.runtime.fetchExperience(request, resolve)
             ));
         this.assertActive();
-        return 'redirect' in plan ? { handoff, redirect: plan.redirect } : { handoff, plan };
+        return 'redirect' in plan
+          ? { handoff, redirect: plan.redirect }
+          : withHandoffPlan(handoff, plan);
       } catch (error) {
         this.assertActive();
         return { handoff, error };

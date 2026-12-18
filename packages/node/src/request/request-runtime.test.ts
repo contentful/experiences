@@ -777,7 +777,12 @@ describe('request handoff Preview routing', () => {
         profile: { id: 'preview-owner' },
       });
       const result = await request.fetchExperienceForHandoff(options, resolver, route);
-      expect(result.handoff).toEqual({ ...scope, cache: { scope: 'private-request' } });
+      expect(result.handoff).toEqual({
+        ...scope,
+        cache: { scope: 'private-request' },
+        plan: { nodes: [], metadata: {}, debug: true, diagnostics: [], experienceId },
+      });
+      expect(result.handoff.state).toBeUndefined();
       expect(result.plan?.personalization?.profile.id).toBe(
         experienceId ? 'preview-profile' : 'xda-profile'
       );

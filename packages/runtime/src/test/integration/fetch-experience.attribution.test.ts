@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import type { ExperienceReference, PortableRenderPlan } from '@contentful/experiences-sdk-core';
 import { fetchExperience } from '@contentful/experiences-client';
 import EventBuilder from '../../events/event-builder.js';
 
@@ -64,6 +65,20 @@ function fakeClient() {
   return { client: { experience: { get, getWithOverrides } } as never, get, getWithOverrides };
 }
 
+/** The node's own chain of references, looked up on the plan, narrowed to one kind. */
+function referenceOf(plan: PortableRenderPlan, kind: ExperienceReference['kind']) {
+  const keys = plan.nodes[0]!.attribution!.keys;
+  return keys
+    .map((key) => plan.attribution!.references[key]!)
+    .find((candidate): candidate is ExperienceReference => candidate.kind === kind)!;
+}
+
+/** Builder args for a reference record: its fields, with `kind` as `entityKind`. */
+function eventArgs(reference: ExperienceReference) {
+  const { key: _key, id: _id, kind, ...fields } = reference;
+  return { ...fields, entityKind: kind };
+}
+
 const options = { spaceId: 'space-1', environmentId: 'master', experienceId: 'exp-1' };
 const builder = new EventBuilder({ channel: 'web', library: { name: 'test', version: '1.0.0' } });
 
@@ -78,9 +93,7 @@ describe('fetchExperience → plan → EventBuilder', () => {
     );
 
     expect(getWithOverrides).toHaveBeenCalledOnce();
-    const fragment = plan.nodes[0]!.attribution!.scopes.find(
-      (s) => s.entityKind === 'ExperienceFragment'
-    )!;
+    const fragment = referenceOf(plan, 'ExperienceFragment');
     expect(fragment).toMatchObject({
       entityId: 'frag-1',
       entityKindId: 'hero-component',
@@ -92,7 +105,7 @@ describe('fetchExperience → plan → EventBuilder', () => {
       entryIds: ['entry-1'],
     });
 
-    const { key: _key, ...args } = fragment;
+    const args = eventArgs(fragment);
     const view = builder.buildView({ ...args, viewId: 'view-1', viewDurationMs: 1000 });
     const click = builder.buildClick(args);
     const hover = builder.buildHover({ ...args, hoverId: 'hover-1', hoverDurationMs: 500 });
@@ -110,10 +123,8 @@ describe('fetchExperience → plan → EventBuilder', () => {
       { config: { components: {} } }
     );
 
-    const experience = plan.nodes[0]!.attribution!.scopes.find(
-      (s) => s.entityKind === 'Experience'
-    )!;
-    const { key: _key, ...args } = experience;
+    const experience = referenceOf(plan, 'Experience');
+    const args = eventArgs(experience);
     const view = builder.buildView({ ...args, viewId: 'view-1', viewDurationMs: 1000 });
 
     expect(view).toHaveProperty('variantId', 'default');

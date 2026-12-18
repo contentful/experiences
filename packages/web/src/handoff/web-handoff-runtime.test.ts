@@ -988,3 +988,66 @@ it('uses real queue publication on the same owner and lets withdrawal purge repl
     subscription.unsubscribe();
   }
 });
+
+describe('handoff plan', () => {
+  const planWith = (identity: string, key: string) => ({
+    nodes: [],
+    metadata: {},
+    debug: false,
+    diagnostics: [],
+    attribution: {
+      identity,
+      experience: key,
+      references: {
+        [key]: { key, kind: 'Experience' as const, id: 'def', entityId: 'ent', variantId: 'v1' },
+      },
+    },
+  });
+  /** Binds an element to `key` through a container whose blob carries only the plan identity. */
+  const resolveKeys = (
+    runtime: ReturnType<typeof createRuntime>,
+    identity: string,
+    key: string
+  ) => {
+    const element = {};
+    runtime.references.writeDOMReferences(element, {
+      refs: key,
+      container: {},
+      attribution: JSON.stringify({ identity }),
+    });
+    return runtime.references.lookup(element).map((r) => r.key);
+  };
+
+  it('writes the handoff plan to the reference store', async () => {
+    responseProfile('browser-profile');
+    const runtime = createRuntime();
+    const input = { ...handoff(runtime), plan: planWith('a', 'ea') };
+    await runtime.hydrateAndTrackCurrentPage(input, { routeKey: '/first?view=one' });
+    expect(resolveKeys(runtime, 'a', 'ea')).toEqual(['ea']);
+  });
+
+  it('replaces the previous handoff plan on the next hydrate and ignores a repeated handoff', async () => {
+    responseProfile('browser-profile');
+    const runtime = createRuntime();
+    const first = { ...handoff(runtime), plan: planWith('a', 'ea') };
+    await runtime.hydrateAndTrackCurrentPage(first, { routeKey: '/first?view=one' });
+    const listener = vi.fn();
+    runtime.references.subscribe(listener);
+    await runtime.hydrateAndTrackCurrentPage(first, { routeKey: '/first?view=one' });
+    expect(listener).not.toHaveBeenCalled();
+
+    const second = { ...handoff(runtime), plan: planWith('b', 'eb') };
+    await runtime.hydrateAndTrackCurrentPage(second, { routeKey: '/second?view=two' });
+    // Releasing the old plan and writing the new one is one notification.
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(resolveKeys(runtime, 'a', 'ea')).toEqual([]);
+    expect(resolveKeys(runtime, 'b', 'eb')).toEqual(['eb']);
+  });
+
+  it('writes nothing without a plan', async () => {
+    responseProfile('browser-profile');
+    const runtime = createRuntime();
+    await runtime.hydrateAndTrackCurrentPage(handoff(runtime), { routeKey: '/first?view=one' });
+    expect(resolveKeys(runtime, 'a', 'ea')).toEqual([]);
+  });
+});

@@ -150,3 +150,23 @@ export type {
   AnalyticsEventOwner,
   EventMethods,
 } from './events/event-methods.js';
+export { projectHandoffPlan } from './handoff/project-handoff-plan.js';
+export type { ProjectHandoffPlanOptions } from './handoff/project-handoff-plan.js';
+export {
+  TRACKING_ATTRIBUTION_ATTRIBUTE,
+  TRACKING_CLICKABLE_ATTRIBUTE,
+  TRACKING_REFS_ATTRIBUTE,
+} from './references/types.js';
+export type {
+  DOMReferenceInput,
+  ExperienceReferences,
+  PlanOccurrence,
+  ReferenceScope,
+  PlanLike,
+  ResolvedReference,
+  TrackingAttributes,
+  TrackingAttributionInput,
+} from './references/types.js';
+export { ExperienceReferenceStore } from './references/experience-reference-store.js';
+export { resolveExperienceTrackingAttributes } from './references/tracking-attributes.js';
+export { isOptimizationDisabled } from './runtime/kill-switches.js';

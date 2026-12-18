@@ -33,6 +33,11 @@ export interface ExperiencesHandoff {
   readonly state?: { readonly profile?: EventProfile; readonly changes?: ChangeArray };
   /** Continuation identity, not proof that prepared events were committed. */
   readonly profileId?: string;
+  /**
+   * The plan the server rendered, projected by `projectHandoffPlan`. Web writes its attribution
+   * to the reference store before hydration. It carries no profile: `state` holds that.
+   */
+  readonly plan?: PortableRenderPlan;
   readonly replay?: {
     /** Application route identity: pathname plus search, beginning with `/`. */
     readonly routeKey: string;
@@ -48,6 +53,10 @@ export interface ExperiencesHandoff {
 /** Content failure does not discard a valid evaluated replay. */
 export interface FetchExperienceForHandoffResult {
   readonly handoff: ExperiencesHandoff;
+  /**
+   * The full resolved plan, for rendering on the server. It never leaves the process; what reaches
+   * the browser is its projection, `handoff.plan`.
+   */
   readonly plan?: PortableRenderPlan;
   readonly redirect?: DestinationRedirectResult['redirect'];
   readonly error?: unknown;
@@ -56,7 +65,9 @@ export interface FetchExperienceForHandoffResult {
 export type ExperiencesScope = Pick<ExperiencesHandoff, 'spaceId' | 'environmentId'>;
 
 export type ExperiencesCacheSafetyWarningCode =
-  'profile-state-in-public-cache' | 'missing-public-permutation-cache-key';
+  | 'profile-state-in-public-cache'
+  | 'missing-public-permutation-cache-key'
+  | 'plan-private-data-in-handoff';
 
 export interface ExperiencesCacheSafetyWarning {
   readonly code: ExperiencesCacheSafetyWarningCode;
@@ -92,6 +103,8 @@ const ExperiencesHandoffEnvelopeSchema = z.object({
     z.object({ profile: z.optional(EventProfileSchema), changes: z.optional(ChangeArray) })
   ),
   profileId: z.optional(z.string()),
+  // Pass-through: attribution records are validated by the reference store's `setPlan`.
+  plan: z.optional(z.looseObject({ nodes: z.array(z.unknown()) })),
   replay: z.optional(ReplayEnvelopeSchema),
 });
 
@@ -109,6 +122,13 @@ function getPrivateHandoffPath(handoff: HandoffEnvelope): readonly string[] | un
   return undefined;
 }
 
+/** Plan fields that may hold visitor or private data and never travel in a handoff. */
+const HANDOFF_PLAN_PRIVATE_FIELDS = [
+  'personalization',
+  'deliveryDiagnostics',
+  'sourceMap',
+] as const;
+
 /** Advisory cache diagnostics; callers choose when to assert. */
 export function getExperiencesCacheSafetyWarnings(
   handoff: HandoffEnvelope
@@ -121,6 +141,21 @@ export function getExperiencesCacheSafetyWarnings(
       message:
         'Profile state, changes, identity and replay must not be included in public or static Experiences caches.',
       path: privatePath,
+    });
+  }
+  for (const field of HANDOFF_PLAN_PRIVATE_FIELDS) {
+    if (handoff.plan?.[field] === undefined) continue;
+    warnings.push({
+      code: 'plan-private-data-in-handoff',
+      message: `A handoff plan must not carry ${field}; project it with projectHandoffPlan.`,
+      path: ['plan', field],
+    });
+  }
+  if (Array.isArray(handoff.plan?.diagnostics) && handoff.plan.diagnostics.length > 0) {
+    warnings.push({
+      code: 'plan-private-data-in-handoff',
+      message: 'A handoff plan must have empty diagnostics; project it with projectHandoffPlan.',
+      path: ['plan', 'diagnostics'],
     });
   }
   if (handoff.cache.scope === 'public-permutation' && !handoff.cache.key?.trim()) {
@@ -164,7 +199,10 @@ export function parseExperiencesHandoffEnvelope(
   input: unknown,
   scope?: ExperiencesScope
 ): HandoffEnvelope {
-  const handoff = parseOptimizationSchema(ExperiencesHandoffEnvelopeSchema, input);
+  const handoff = parseOptimizationSchema(
+    ExperiencesHandoffEnvelopeSchema,
+    input
+  ) as HandoffEnvelope;
   validateHandoffEnvelope(handoff, scope);
   return handoff;
 }

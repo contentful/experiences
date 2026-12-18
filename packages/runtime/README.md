@@ -351,7 +351,7 @@ The active content flow is:
 - **CSR:** ordinary Web `fetchExperience`, without a locally produced handoff or replay.
 - **Hybrid transfer:** Node request `fetchExperienceForHandoff(options,
 resolveOptions, { routeKey })` evaluates actual server content and returns
-  `FetchExperienceForHandoffResult`: a full `handoff` plus optional `plan`/`error`.
+  `FetchExperienceForHandoffResult`: a full `handoff` (carrying the browser projection `handoff.plan`), the full server-only `plan`, and optional `error`.
   An explicitly supplied server handoff is optionally consumed by Web/React.
   Browser-local navigation/actions use ordinary Web fetch unless a new server
   response actually supplies another handoff.

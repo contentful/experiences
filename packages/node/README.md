@@ -248,7 +248,7 @@ rejects an explicit per-call `personalization.preflight: false`. Browser replay
 uses `preflight: false`. The third argument is `{ readonly routeKey: string }` only; `routeKey` is
 pathname plus search beginning with `/`. The first two arguments retain ordinary
 fetch/resolve shapes. Node exports `FetchExperienceForHandoffResult` with full
-`handoff`, optional `plan` and optional `error`. Finalized replay survives
+`handoff`, optional full server-only `plan` (the cache-safe browser projection travels as `handoff.plan`) and optional `error`. Finalized replay survives
 content fetch/resolve failure; invalid route, hook/schema failure or stale ownership
 does not promise usable replay. The producer captures final Client events,
 including query arrays, unchanged without a server replay-compatibility check before
