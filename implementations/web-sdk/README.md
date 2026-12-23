@@ -171,9 +171,10 @@ of service behavior.
 The SDK requests source-map attribution in existing content fetches while an
 automatic interaction type is enabled; there is no initialization content fetch.
 The renderer calls the existing `resolveExperienceTrackingAttributes` helper once on each plan
-container and on each node's actual scope roots. The container carries attribution;
-node attributes contain opaque local keys. Only event attribution fields are
-serialized; duplicate scope keys and unrelated caller fields are excluded. The
+container and on each node's actual roots. The container carries the references
+(`{ identity?, references }`); node attributes contain opaque reference keys that
+resolve through the nearest container. Fragment roots are found by looking each
+root key up in `plan.attribution.references`. The
 SDK encodes slot names when generating keys so whitespace cannot split a DOM token. DOM container identity separates repeated
 plans, while shared keys within one container preserve multi-root occurrences.
 Plans are unchanged.

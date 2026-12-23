@@ -958,8 +958,8 @@ function Hero({ title }) {
 }
 ```
 
-The plan form emits `data-ctfl-attribution`, containing only scope attribution;
-the node form emits opaque `data-ctfl-refs` keys. The serialized scope records
+The plan form emits `data-ctfl-attribution`, containing `{ identity?, references }`;
+the node form emits opaque `data-ctfl-refs` keys. The serialized reference records
 contain only event attribution fields, including bound entry IDs; duplicate keys
 and unrelated caller fields are omitted. The nearest attribution
 container supplies the lookup and occurrence identity. Two containers rendering
