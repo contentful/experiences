@@ -13,14 +13,12 @@ import {
   type RefObject,
 } from 'react';
 
-import { getTrackingAttributes } from '@contentful/experiences-sdk-core';
-import { getNodeTrackingAttributes } from './node-tracking-attributes.js';
+import { ReferenceRootContext } from './reference-root.js';
 
 import type { NodeSnapshot } from '../nodes/resolve-node-props.js';
 import type {
   ExperienceRootBinding,
   ExperienceRootProps,
-  ExperienceTrackingOptions,
   OnExperienceNodeRoot,
 } from './root-binding-types.js';
 
@@ -29,7 +27,7 @@ export const NodeRootBoundaryContext = createContext<RefObject<HTMLElement | nul
   undefined
 );
 
-export interface BoundNodeRootsProps extends ExperienceTrackingOptions {
+export interface BoundNodeRootsProps {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- registry lookup erases per-component prop types.
   component: ComponentType<any>;
   props: Record<string, unknown>;
@@ -52,13 +50,10 @@ export function BoundNodeRoots({
   props,
   node,
   rootProp,
-  clickable,
-  trackClicks,
-  trackHovers,
-  trackViews,
   onNodeRoot,
 }: BoundNodeRootsProps) {
   const boundary = useContext(NodeRootBoundaryContext);
+  const records = useContext(ReferenceRootContext)?.records;
   const attribution = node.contentful.attribution;
   const latestNode = useRef(node);
   const previousNode = useRef<NodeSnapshot | undefined>(undefined);
@@ -130,20 +125,11 @@ export function BoundNodeRoots({
           if (callerRef) keyedRefs.withRef.set(callerRef, record);
           else keyedRefs.withoutRef = record;
         }
-        return {
-          ...rootProps,
-          'data-ctfl-scopes': undefined,
-          ...getNodeTrackingAttributes(attribution, {
-            clickable,
-            trackClicks,
-            trackHovers,
-            trackViews,
-          }),
-          ref: record.ref,
-        };
+        // The node's wrapper carries its references. NT-4732: unwrapped roots stamp `data-ctfl-refs` here.
+        return { ...rootProps, ref: record.ref };
       },
     }),
-    [attribution, clickable, trackClicks, trackHovers, trackViews]
+    [attribution]
   );
 
   // Snapshot wrappers are recreated during traversal; only committed data belongs to callbacks.
@@ -152,11 +138,15 @@ export function BoundNodeRoots({
     previousNode.current = registrationNode;
   });
 
+  const innermostKey = attribution?.roots.at(-1);
+  const innermostRecord =
+    innermostKey === undefined || !records ? undefined : records[innermostKey];
+
   useCommitEffect(() => {
-    const records = roots.current;
+    const rootRecords = roots.current;
     function registerRoots() {
       if (!onNodeRoot) return;
-      for (const record of records.values()) {
+      for (const record of rootRecords.values()) {
         if (committed.current !== registerRoots) return;
         const { element } = record;
         if (!element || record.cleanup || (boundary && !boundary.current?.contains(element))) {
@@ -166,7 +156,7 @@ export function BoundNodeRoots({
           element,
           node: latestNode.current,
           attribution,
-          data: attribution?.roots.at(-1),
+          data: innermostRecord,
         });
         if (record.element !== element || committed.current !== registerRoots) {
           if (typeof cleanup === 'function') cleanup();
@@ -180,13 +170,13 @@ export function BoundNodeRoots({
     scheduleRegistration();
     return () => {
       committed.current = undefined;
-      for (const record of records.values()) {
+      for (const record of rootRecords.values()) {
         const cleanup = record.cleanup;
         record.cleanup = undefined;
         cleanup?.();
       }
     };
-  }, [registrationNode, rootProp, onNodeRoot, boundary]);
+  }, [registrationNode, rootProp, onNodeRoot, boundary, innermostRecord]);
 
   useEffect(() => {
     if (
@@ -197,12 +187,9 @@ export function BoundNodeRoots({
     ) {
       return;
     }
-    const scopes = getTrackingAttributes(attribution)['data-ctfl-scopes'];
+    // NT-4732: check the root's `data-ctfl-refs` once carriers stamp it; for now, that it is in the boundary.
     const forwarded = [...roots.current.values()].some(
-      ({ element }) =>
-        element &&
-        (!boundary || boundary.current?.contains(element)) &&
-        element.getAttribute('data-ctfl-scopes') === scopes
+      ({ element }) => element && (!boundary || boundary.current?.contains(element))
     );
     if (!forwarded) {
       warned.current = true;

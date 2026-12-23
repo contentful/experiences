@@ -3,6 +3,9 @@
  * SDK renderers, for hosts that render a plan themselves.
  */
 
+export { groupReferenceRuns } from '@contentful/experiences-sdk-core';
+export type { ReferenceRun, ReferenceRunItem } from '@contentful/experiences-sdk-core';
+
 export { resolveNodeProps } from './nodes/resolve-node-props.js';
 export type { NodeSnapshot, ResolvedNode } from './nodes/resolve-node-props.js';
 

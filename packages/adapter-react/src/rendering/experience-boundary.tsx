@@ -1,32 +1,61 @@
-import { createElement, type ElementType, type ReactNode } from 'react';
-import { getTrackingAttributes, type PortableRenderPlan } from '@contentful/experiences-sdk-core';
+/*
+ * The plan wrapper: the one wrapper that is shared by the plan and the outermost Experience.
+ * `wrapper` configures it only. It carries the container marker, an identity-only blob, never the
+ * records, so server and client render the same markup.
+ */
 
-import type {
-  ExperienceRootProps,
-  ExperienceTrackingOptions,
-} from '../tracking/root-binding-types.js';
+import { createElement, Fragment, type ReactNode } from 'react';
 
-export interface ExperienceBoundaryOptions extends ExperienceTrackingOptions {
-  /** Experience container. Defaults to a div with display: contents, following Optimization. */
-  as?: ElementType;
-  /** Additional container attributes; the SDK owns its attribution and children. */
-  rootProps?: ExperienceRootProps;
+import type { PortableRenderPlan, ReferenceAttribution } from '@contentful/experiences-sdk-core';
+
+import type { ReferenceWrapperConfig } from '../tracking/reference-wrapper-types.js';
+import type { ExperienceTrackingOptions } from '../tracking/root-binding-types.js';
+import {
+  isUnwrapped,
+  planWrapperAttributes,
+  resolveWrapperSpec,
+  type WrapperSpec,
+} from './reference-wrapper.js';
+
+export interface ExperienceBoundaryProps {
+  experience: PortableRenderPlan;
+  /** `false` renders no plan wrapper. Defaults to a `display: contents` div. */
+  wrapper?: ReferenceWrapperConfig;
+  /** The top-level tracking props, stamped on the plan wrapper. */
+  tracking: ExperienceTrackingOptions;
+  /** Instrumentation off renders no wrappers at all. */
+  enabled: boolean;
+  /** Draws the spec. The client path swaps in one that records the element. */
+  renderPlanWrapper?: (
+    spec: WrapperSpec,
+    reference: ReferenceAttribution | undefined,
+    children: ReactNode
+  ) => ReactNode;
+  children: ReactNode;
 }
+
+/** Whether a plan wrapper is drawn for this wrapper setting. */
+export const hasPlanWrapper = (enabled: boolean, wrapper: ReferenceWrapperConfig | undefined) =>
+  enabled && !isUnwrapped(wrapper);
 
 export function ExperienceBoundary({
   experience,
+  wrapper,
+  tracking,
+  enabled,
+  renderPlanWrapper = (spec, _reference, children) =>
+    createElement(spec.element, spec.props, children),
   children,
-  as = 'div',
-  rootProps,
-}: ExperienceBoundaryOptions & { experience: PortableRenderPlan; children: ReactNode }): ReactNode {
-  // An empty boundary prevents a nested unattributed plan borrowing its ancestor's scopes.
-  const props = {
-    ...rootProps,
-    ...getTrackingAttributes(experience.attribution ?? { scopes: {} }),
-    children,
-  };
-  return createElement(as, {
-    ...props,
-    style: { display: 'contents', ...rootProps?.style },
-  });
+}: ExperienceBoundaryProps): ReactNode {
+  if (!hasPlanWrapper(enabled, wrapper)) return <Fragment>{children}</Fragment>;
+  const attribution = experience.attribution;
+  const own =
+    attribution?.experience === undefined
+      ? undefined
+      : attribution.references[attribution.experience];
+  return renderPlanWrapper(
+    resolveWrapperSpec(wrapper || undefined, own, planWrapperAttributes(attribution, tracking)),
+    own,
+    children
+  );
 }

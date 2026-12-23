@@ -3,15 +3,14 @@ import type { NodeAttribution } from '@contentful/experiences-sdk-core';
 
 import { getNodeTrackingAttributes } from './node-tracking-attributes.js';
 
-const scope = { key: 'root', entityId: 'experience', entityKind: 'Experience' as const };
-const attribution: NodeAttribution = { roots: [scope], scopes: [scope] };
+const attribution: NodeAttribution = { keys: ['root', 'card'], roots: ['card', 'slot'], slots: {} };
 
 describe('Optimization-compatible node tracking overrides', () => {
   it('leaves Web defaults/caller controls untouched when overrides are absent', () => {
-    expect(getNodeTrackingAttributes(attribution, {})).toEqual({ 'data-ctfl-scopes': 'root' });
+    expect(getNodeTrackingAttributes(attribution, {})).toEqual({ 'data-ctfl-refs': 'card slot' });
   });
 
-  it('maps independent kinds without removing real attribution', () => {
+  it('maps independent kinds without removing the references', () => {
     expect(
       getNodeTrackingAttributes(attribution, {
         trackViews: false,
@@ -20,7 +19,7 @@ describe('Optimization-compatible node tracking overrides', () => {
         clickable: true,
       })
     ).toEqual({
-      'data-ctfl-scopes': 'root',
+      'data-ctfl-refs': 'card slot',
       'data-ctfl-track-views': false,
       'data-ctfl-track-hovers': true,
       'data-ctfl-track-clicks': false,
