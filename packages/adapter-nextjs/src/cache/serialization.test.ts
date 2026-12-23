@@ -1,12 +1,13 @@
 import {
   parseExperiencesHandoffEnvelope,
+  projectHandoffPlan,
   type EventProfile,
   type ExperiencesHandoff,
   type PortableRenderPlan,
 } from '@contentful/experiences-node';
 import { EventBuilder } from '@contentful/experiences-react/server';
 import { describe, expect, it } from 'vitest';
-import { serializeHandoff, serializeJsonForHtml, serializePlan } from './serialization.js';
+import { serializeHandoff, serializeJsonForHtml } from './serialization.js';
 
 const scope = { spaceId: 'space', environmentId: 'master' };
 const builder = new EventBuilder({ channel: 'server', library: { name: 'test', version: '1' } });
@@ -56,27 +57,38 @@ function plan(): PortableRenderPlan {
     metadata: { private: () => 'server', approved: { public: true } },
     debug: false,
     attribution: {
-      scopes: {
+      references: {
         root: {
           key: 'root',
+          kind: 'Experience',
+          id: 'home',
           entityId: 'home',
-          entityKind: 'Experience',
           variantId: 'default',
           optimizationId: undefined,
         },
       },
+      experience: 'root',
+      identity: 'home:default',
     },
   };
 }
 
-describe('browser plan projection', () => {
+/** What the cache stores and the browser receives: the handoff, whose plan is the projection. */
+function carry(input: PortableRenderPlan, options?: { readonly metadataKeys?: readonly string[] }) {
+  return serializeHandoff(
+    { ...scope, cache: { scope: 'private-request' }, plan: projectHandoffPlan(input, options) },
+    scope
+  ).plan!;
+}
+
+describe('handoff.plan', () => {
   it('retains payload identity', () => {
-    expect(serializePlan({ ...plan(), experienceId: 'selected' }).experienceId).toBe('selected');
+    expect(carry({ ...plan(), experienceId: 'selected' }).experienceId).toBe('selected');
   });
 
-  it('preserves render data and attribution while excluding diagnostic/identity/default metadata', () => {
+  it('preserves render data and the whole attribution while excluding private fields', () => {
     const input = plan();
-    const output = serializePlan(input);
+    const output = carry(input);
     expect(output).toEqual({
       nodes: [
         {
@@ -89,12 +101,23 @@ describe('browser plan projection', () => {
       metadata: {},
       debug: false,
       attribution: {
-        scopes: {
-          root: { key: 'root', entityId: 'home', entityKind: 'Experience', variantId: 'default' },
+        references: {
+          root: {
+            key: 'root',
+            kind: 'Experience',
+            id: 'home',
+            entityId: 'home',
+            variantId: 'default',
+          },
         },
+        experience: 'root',
+        identity: 'home:default',
       },
     });
-    expect(serializePlan(input, { metadataKeys: ['approved'] }).metadata).toEqual({
+    expect(output).not.toHaveProperty('personalization');
+    expect(output).not.toHaveProperty('deliveryDiagnostics');
+    expect(output).not.toHaveProperty('sourceMap');
+    expect(carry(input, { metadataKeys: ['approved'] }).metadata).toEqual({
       approved: { public: true },
     });
     expect(input.diagnostics).toHaveLength(1);
@@ -102,12 +125,80 @@ describe('browser plan projection', () => {
     expect(output.nodes).not.toBe(input.nodes);
   });
 
+  it('round-trips the whole attribution: references, experience, identity and node keys', () => {
+    const input = plan();
+    input.attribution = {
+      references: {
+        exp: {
+          key: 'exp',
+          kind: 'Experience',
+          id: 'home',
+          entityId: 'home',
+          entityKindId: 'kind',
+          optimizationId: 'opt',
+          variantId: 'v1',
+          variantIndex: 1,
+          entryIds: ['e1'],
+        },
+        frag: {
+          key: 'frag',
+          kind: 'ExperienceFragment',
+          id: 'hero',
+          entityId: 'hero',
+          variantId: 'default',
+          parentExperienceId: 'home',
+          parentVariantId: 'v1',
+        },
+        slot: { key: 'slot', kind: 'Slot', id: 'content' },
+        card: { key: 'card', kind: 'Component', id: 'card', nodeId: 'n1', entryIds: ['e2'] },
+      },
+      experience: 'exp',
+      identity: 'home:v1',
+    };
+    input.nodes[0]!.attribution = {
+      keys: ['exp', 'frag', 'card'],
+      roots: ['card'],
+      slots: { content: 'slot' },
+    };
+    const output = carry(input);
+    expect(output.attribution).toEqual(input.attribution);
+    expect(output.nodes[0]!.attribution).toEqual(input.nodes[0]!.attribution);
+    // Through the cache scopes and the HTML transport, byte for byte.
+    expect(JSON.parse(JSON.stringify(output))).toEqual(output);
+    expect(JSON.parse(serializeJsonForHtml(output))).toEqual(output);
+  });
+
+  it('keeps a plan without attribution, and an identity-less one', () => {
+    const bare = plan();
+    delete bare.attribution;
+    expect(carry(bare)).not.toHaveProperty('attribution');
+    const noIdentity = plan();
+    delete noIdentity.attribution!.identity;
+    expect(carry(noIdentity).attribution).not.toHaveProperty('identity');
+  });
+
+  it.each(['static', 'public-permutation', 'private-request'] as const)(
+    'rejects private plan fields in the %s cache scope',
+    (cacheScope) => {
+      const cache =
+        cacheScope === 'public-permutation'
+          ? { scope: cacheScope, key: 'k' }
+          : ({ scope: cacheScope } as const);
+      const base = { ...scope, cache } as ExperiencesHandoff;
+      const projected = projectHandoffPlan(plan());
+      for (const field of ['personalization', 'deliveryDiagnostics', 'sourceMap'] as const) {
+        const leaked = { ...projected, [field]: plan().personalization ?? [] };
+        expect(() => serializeHandoff({ ...base, plan: leaked }, scope)).toThrow('must not carry');
+      }
+    }
+  );
+
   it.each([() => undefined, Symbol('x'), 1n, Infinity, NaN, new Date(), new Map(), undefined])(
     'rejects invalid application props with a precise path: %s',
     (value) => {
       const input = plan();
       input.nodes[0]!.props.resolved = { invalid: value };
-      expect(() => serializePlan(input)).toThrow('$.nodes[0].props.resolved.invalid');
+      expect(() => carry(input)).toThrow('$.plan.nodes[0].props.resolved.invalid');
     }
   );
 
@@ -116,47 +207,28 @@ describe('browser plan projection', () => {
     const cyclic: Record<string, unknown> = {};
     cyclic.self = cyclic;
     input.nodes[0]!.props.content = cyclic;
-    expect(() => serializePlan(input)).toThrow('cycle at $.nodes[0].props.content.self');
+    expect(() => carry(input)).toThrow('cycle at $.plan.nodes[0].props.content.self');
     const recursive = plan();
     recursive.nodes[0]!.slots.loop = recursive.nodes;
-    expect(() => serializePlan(recursive)).toThrow('cycle at $.nodes[0].slots.loop');
+    expect(() => carry(recursive)).toThrow('cycle at $.plan.nodes[0].slots.loop');
     input.nodes[0]!.props.content = {
       get secret() {
         throw new Error('must not execute');
       },
     };
-    expect(() => serializePlan(input)).toThrow('accessor');
+    expect(() => carry(input)).toThrow('accessor');
     input.nodes[0]!.props.content = { [Symbol('private')]: 'value' };
-    expect(() => serializePlan(input)).toThrow('symbol key');
-    expect(() => serializePlan(plan(), { metadataKeys: ['private'] })).toThrow(
-      '$.metadata.private'
-    );
+    expect(() => carry(input)).toThrow('symbol key');
+    expect(() => carry(plan(), { metadataKeys: ['private'] })).toThrow('$.plan.metadata.private');
   });
 
-  it('preserves arbitrary slot names, source maps and shared non-cyclic references', () => {
+  it('preserves arbitrary slot names and shared non-cyclic references', () => {
     const input = plan();
     const shared = { nested: 'value' };
     input.nodes[0]!.props.content = { first: shared, second: shared };
     input.nodes[0]!.slots['name.with/slash'] = [plan().nodes[0]!];
-    const scope = input.attribution!.scopes.root!;
-    input.nodes[0]!.attribution = { scopes: [scope], roots: [scope], entryIds: undefined };
-    input.sourceMap = {
-      version: 1,
-      variants: [],
-      spaces: [],
-      environments: [],
-      locales: [],
-      entries: [],
-      assets: [],
-      layers: [],
-      dataAssemblies: [],
-      nodes: {},
-    };
-    const output = serializePlan(input);
-    expect(output.sourceMap).toEqual(input.sourceMap);
+    const output = carry(input);
     expect(output.nodes[0]!.slots['name.with/slash']).toHaveLength(1);
-    const projected = output.attribution!.scopes.root!;
-    expect(output.nodes[0]!.attribution).toEqual({ scopes: [projected], roots: [projected] });
     expect(JSON.parse(JSON.stringify(output))).toEqual(output);
   });
 });

@@ -30,7 +30,7 @@ export {
   applyPrivateResponseCache,
   assertPublicRequestPolicy,
 } from './cache/cache.js';
-export { serializePlan, serializeHandoff, serializeJsonForHtml } from './cache/serialization.js';
+export { serializeHandoff, serializeJsonForHtml } from './cache/serialization.js';
 export {
   createCacheKey,
   createPublicPermutationCacheMetadata,
