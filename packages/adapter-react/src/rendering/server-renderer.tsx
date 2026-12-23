@@ -6,7 +6,8 @@ import type { ReactNode } from 'react';
 
 import type { ExperienceContext, PortableRenderPlan } from '@contentful/experiences-sdk-core';
 
-import { ExperienceBoundary } from './experience-boundary.js';
+import { ExperienceBoundary, hasPlanWrapper } from './experience-boundary.js';
+import { planTrackingAttributes } from './reference-wrapper.js';
 import { isInstrumentationEnabled, type InstrumentationSource } from './instrumentation.js';
 import type { ReferenceWrapperOptionsProps } from '../tracking/reference-wrapper-types.js';
 
@@ -58,6 +59,7 @@ export function ServerExperienceRenderer({
   trackClicks,
   trackHovers,
   trackViews,
+  children,
   renderUnknown = MissingComponent,
   renderError = ComponentError,
 }: ServerExperienceRendererProps): ReactNode {
@@ -123,7 +125,16 @@ export function ServerExperienceRenderer({
         tracking={{ clickable, trackClicks, trackHovers, trackViews }}
         enabled={instrumented}
       >
-        {tree}
+        {children
+          ? children(tree, {
+              trackingAttributes: planTrackingAttributes(
+                experience,
+                instrumented,
+                hasPlanWrapper(instrumented, wrapper),
+                { clickable, trackClicks, trackHovers, trackViews }
+              ),
+            })
+          : tree}
         {resolvedDebug ? (
           <DebugExperience experience={experience} errors={renderDiagnostics} />
         ) : null}

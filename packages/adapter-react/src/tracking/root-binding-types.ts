@@ -13,6 +13,14 @@ export interface ExperienceTrackingOptions {
   readonly trackViews?: boolean;
 }
 
+/** The `data-ctfl-*` attributes for the references a node carries, safe to spread on any element. */
+export type ExperienceTrackingAttributes = TrackingAttributes & {
+  'data-ctfl-clickable'?: true | undefined;
+  'data-ctfl-track-clicks'?: boolean;
+  'data-ctfl-track-hovers'?: boolean;
+  'data-ctfl-track-views'?: boolean;
+};
+
 /** Props to spread onto an actual HTML root, including the composed ref. */
 export type ExperienceRootProps<Element extends HTMLElement = HTMLElement> =
   HTMLAttributes<Element> &

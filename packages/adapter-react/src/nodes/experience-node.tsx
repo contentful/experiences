@@ -7,11 +7,11 @@
 import { createElement, type ReactNode } from 'react';
 
 import { BoundNodeRoots } from '../tracking/bound-node-roots.js';
+import { NodeCarriersProvider } from '../tracking/node-carriers.js';
 import { ComponentError } from '../diagnostics/component-error.js';
 // A class component, so it lives in its own `'use client'` file.
 import { ComponentErrorBoundary } from '../diagnostics/component-error-boundary.js';
 import {
-  ContentfulComponentProvider,
   ContentfulExperienceTemplateProvider,
   ExperienceProvider,
   ResolvedDesignProvider,
@@ -31,6 +31,8 @@ import {
   type RenderContext,
 } from '../registry/types.js';
 
+const NO_CARRIERS: readonly string[] = [];
+
 /** Props of `ExperienceNode` and of the component `createExperienceNode` returns. */
 export interface BoundExperienceNodeProps {
   node: ResolvedComponentNode | ResolvedExperienceTemplateNode | NodeSnapshot;
@@ -42,6 +44,11 @@ export interface BoundExperienceNodeProps {
   slots?: Record<string, unknown>;
   /** Client-owned root registration. Return cleanup for plan replacement or removal. */
   onNodeRoot?: OnExperienceNodeRoot;
+  /**
+   * The reference keys this node's elements carry (see `useExperienceNode()`). The SDK renderers
+   * set it from the wrappers they draw; leave it unset to carry nothing.
+   */
+  carriers?: readonly string[];
   [slot: string]: unknown;
 }
 
@@ -59,6 +66,7 @@ export function ExperienceNode({
   renderError = ComponentError,
   slots,
   onNodeRoot,
+  carriers,
   ...slotProps
 }: ExperienceNodeProps): ReactNode {
   const registration =
@@ -80,8 +88,8 @@ export function ExperienceNode({
       />
     ) : (
       // Only serializable attributes cross the default Server→Client component boundary.
-      // References are carried by the node's wrapper, so the node renders as given.
-      // NT-4732: unwrapped nodes carry their references through `useExperienceNode()` carriers.
+      // A wrapped reference is carried by its wrapper. An unwrapped one is carried by the node's
+      // own elements, through `useExperienceNode()`.
       createElement(component, props)
     );
 
@@ -98,14 +106,19 @@ export function ExperienceNode({
     </ResolvedDesignProvider>
   );
 
-  const scoped =
-    node.kind === 'experienceTemplate' ? (
-      <ContentfulExperienceTemplateProvider value={node.contentful}>
-        {element}
-      </ContentfulExperienceTemplateProvider>
-    ) : (
-      <ContentfulComponentProvider value={node.contentful}>{element}</ContentfulComponentProvider>
-    );
+  const scoped = (
+    <NodeCarriersProvider
+      value={{ contentful: node.contentful, carriers: carriers ?? NO_CARRIERS }}
+    >
+      {node.kind === 'experienceTemplate' ? (
+        <ContentfulExperienceTemplateProvider value={node.contentful}>
+          {element}
+        </ContentfulExperienceTemplateProvider>
+      ) : (
+        element
+      )}
+    </NodeCarriersProvider>
+  );
 
   return experience ? <ExperienceProvider value={experience}>{scoped}</ExperienceProvider> : scoped;
 }

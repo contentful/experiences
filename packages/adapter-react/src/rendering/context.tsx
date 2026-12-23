@@ -10,14 +10,9 @@
 
 import { createContext, useContext, type ReactNode } from 'react';
 
-import type {
-  ContentfulComponent,
-  ContentfulExperienceTemplate,
-  RenderContext,
-} from '../registry/types.js';
+import type { ContentfulExperienceTemplate, RenderContext } from '../registry/types.js';
 
 const ExperienceContext = createContext<RenderContext | null>(null);
-const ContentfulComponentContext = createContext<ContentfulComponent | null>(null);
 const ContentfulExperienceTemplateContext = createContext<ContentfulExperienceTemplate | null>(
   null
 );
@@ -36,20 +31,6 @@ export function ExperienceProvider({
   children: ReactNode;
 }): ReactNode {
   return <ExperienceContext.Provider value={value}>{children}</ExperienceContext.Provider>;
-}
-
-export function ContentfulComponentProvider({
-  value,
-  children,
-}: {
-  value: ContentfulComponent;
-  children: ReactNode;
-}): ReactNode {
-  return (
-    <ContentfulComponentContext.Provider value={value}>
-      {children}
-    </ContentfulComponentContext.Provider>
-  );
 }
 
 export function ContentfulExperienceTemplateProvider({
@@ -91,18 +72,9 @@ export function useExperience(): RenderContext {
 }
 
 /**
- * Read the raw Contentful payload for the nearest enclosing *component* node.
- * Returns `null` outside any rendered component node — including inside a coded
- * Experience Template, which publishes `useContentfulExperienceTemplate()`
- * instead.
- */
-export function useContentfulComponent(): ContentfulComponent | null {
-  return useContext(ContentfulComponentContext);
-}
-
-/**
  * Read the raw Contentful payload for the nearest enclosing Experience Template
- * node. Returns `null` outside an Experience Template's render tree.
+ * node. Returns `null` outside an Experience Template's render tree. For the nearest node of
+ * either kind, with its tracking carriers, use `useExperienceNode()`.
  */
 export function useContentfulExperienceTemplate(): ContentfulExperienceTemplate | null {
   return useContext(ContentfulExperienceTemplateContext);
