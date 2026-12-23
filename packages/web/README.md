@@ -944,10 +944,8 @@ Use the helper twice in your renderer: once for each rendered plan's
 container and once for each node's actual roots:
 
 ```tsx
-import {
-  resolveExperienceTrackingAttributes,
-  useContentfulComponent,
-} from '@contentful/experiences-react';
+import { resolveExperienceTrackingAttributes } from '@contentful/experiences-react';
+import { useExperienceNode } from '@contentful/experiences-react/client';
 
 // The application's existing container, including for server-rendered plans.
 function TrackedExperience({ plan, children }) {
@@ -955,10 +953,8 @@ function TrackedExperience({ plan, children }) {
 }
 
 function Hero({ title }) {
-  const contentful = useContentfulComponent();
-  return (
-    <section {...resolveExperienceTrackingAttributes(contentful?.attribution)}>{title}</section>
-  );
+  const { attribution } = useExperienceNode();
+  return <section {...resolveExperienceTrackingAttributes(attribution)}>{title}</section>;
 }
 ```
 

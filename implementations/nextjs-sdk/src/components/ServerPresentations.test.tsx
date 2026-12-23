@@ -6,18 +6,25 @@ import type { PortableRenderPlan } from '@contentful/experiences-web';
 import parse from 'html-react-parser';
 import { ServerPresentations } from './ServerPresentations';
 
-const outer = { key: 'outer', entityId: 'experience', entityKind: 'Experience' as const };
+const outer = {
+  key: 'outer',
+  kind: 'Experience' as const,
+  id: 'experience',
+  entityId: 'experience',
+  variantId: 'default',
+};
 const inner = {
   key: 'inner',
+  kind: 'ExperienceFragment' as const,
+  id: 'fragment',
   entityId: 'fragment',
-  entityKind: 'ExperienceFragment' as const,
   variantId: 'selected',
   parentExperienceId: 'experience',
   entryIds: ['entry'],
 };
 const fragment: PortableRenderPlan['nodes'][number] = {
   registration: { kind: 'component', id: 'codedComponent' },
-  attribution: { scopes: [outer, inner], roots: [outer, inner] },
+  attribution: { keys: ['outer', 'inner'], roots: ['inner'], slots: {} },
   props: {
     content: {
       title: 'Server content',
@@ -35,7 +42,7 @@ const plan: PortableRenderPlan = {
     {
       ...fragment,
       registration: { kind: 'experienceTemplate', id: 'codedExperienceTemplate' },
-      attribution: { scopes: [outer, inner], roots: [outer] },
+      attribution: { keys: ['outer'], roots: [], slots: { slot: 'outer' } },
       props: {
         ...fragment.props,
         content: {
@@ -47,7 +54,7 @@ const plan: PortableRenderPlan = {
       slots: { slot: [fragment] },
     },
   ],
-  attribution: { scopes: { outer, inner } },
+  attribution: { references: { outer, inner }, experience: 'outer' },
   diagnostics: [],
   metadata: { privateMarker: 'must-not-be-serialized' },
   debug: false,
@@ -85,23 +92,23 @@ test('preserves immutable server content and manual tracking policy through HTML
       4
     );
   }
-  const fragments = html.match(/<article\b[^>]*>/g) ?? [];
-  const experiences = html.match(/<section\b[^>]*data-ctfl-scopes="outer"[^>]*>/g) ?? [];
-  assert.equal(fragments.length, 3);
-  assert.equal(experiences.length, 3);
-  assert.ok(
-    fragments.every(
-      (root) =>
-        root.includes('data-ctfl-scopes="outer inner"') &&
-        root.includes('data-ctfl-clickable="true"') &&
-        root.includes('style="color:red;font-size:16px"')
-    )
-  );
-  assert.ok(
-    experiences.every(
-      (root) => !root.includes('data-ctfl-clickable') && root.includes('data-kept="yes"')
-    )
-  );
+  // The renderer wraps each reference: the plan once per presentation, and the Fragment around
+  // the cards it owns. The Fragment wrapper, not the card, carries `data-ctfl-clickable`.
+  const cards = html.match(/<article\b[^>]*>/g) ?? [];
+  const planWrappers = html.match(/<div\b[^>]*data-ctfl-refs="outer"[^>]*>/g) ?? [];
+  const fragmentWrappers = html.match(/<div\b[^>]*data-ctfl-refs="inner"[^>]*>/g) ?? [];
+  const templates = html.match(/<section\b[^>]*data-kept="yes"[^>]*>/g) ?? [];
+  assert.equal(cards.length, 3);
+  assert.equal(planWrappers.length, 3);
+  assert.equal(fragmentWrappers.length, 3);
+  assert.equal(templates.length, 3);
+  assert.ok(cards.every((card) => card.includes('style="color:red;font-size:16px"')));
+  assert.ok(cards.every((card) => !card.includes('data-ctfl-clickable')));
+  assert.ok(fragmentWrappers.every((wrapper) => wrapper.includes('data-ctfl-clickable="true"')));
+  assert.ok(planWrappers.every((wrapper) => !wrapper.includes('data-ctfl-clickable')));
+  // The server output carries the records once per plan, so the browser reads no other source.
+  assert.ok(planWrappers.every((wrapper) => wrapper.includes('data-ctfl-attribution=')));
+  assert.ok(fragmentWrappers.every((wrapper) => !wrapper.includes('data-ctfl-attribution=')));
   for (const text of ['Slot: slot', 'Experience-only template', 'Server content']) {
     assert.equal((html.match(new RegExp(text, 'g')) ?? []).length, 3);
   }

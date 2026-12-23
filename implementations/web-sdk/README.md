@@ -170,7 +170,7 @@ of service behavior.
 
 The SDK requests source-map attribution in existing content fetches while an
 automatic interaction type is enabled; there is no initialization content fetch.
-The renderer calls the existing `getTrackingAttributes` helper once on each plan
+The renderer calls the existing `resolveExperienceTrackingAttributes` helper once on each plan
 container and on each node's actual scope roots. The container carries attribution;
 node attributes contain opaque local keys. Only event attribution fields are
 serialized; duplicate scope keys and unrelated caller fields are excluded. The

@@ -939,12 +939,12 @@ Unlike every other diagnostic, `component-render-error` can only be discovered b
 
 `@contentful/experiences-svelte` is the Svelte 5 adapter. The public API matches React one for one: the same `Config`, `fetchExperience`, `resolveExperience`, `ServerExperienceRenderer`/`ClientExperienceRenderer`, design tokens, and `defineComponent`/`defineExperienceTemplate`. Three differences, all mechanical:
 
-| Concern                    | React                                          | Svelte                                                                                                  |
-| -------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Register a component       | `component:` takes a React component           | `component:` takes a Svelte component                                                                   |
-| Read design (escape hatch) | `useDesignValues()`                            | `getDesignValues()` (read inside a `$derived`)                                                          |
-| Runtime context            | `useExperience()` / `useContentfulComponent()` | `getExperience()` / `getContentfulComponent()`                                                          |
-| Slots                      | each slot is a named React-node prop           | default slot is a `children` Snippet; others via `getContentfulComponent().slots` + `<NodesRenderer />` |
+| Concern                    | React                                     | Svelte                                                                                                  |
+| -------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Register a component       | `component:` takes a React component      | `component:` takes a Svelte component                                                                   |
+| Read design (escape hatch) | `useDesignValues()`                       | `getDesignValues()` (read inside a `$derived`)                                                          |
+| Runtime context            | `useExperience()` / `useExperienceNode()` | `getExperience()` / `getContentfulComponent()`                                                          |
+| Slots                      | each slot is a named React-node prop      | default slot is a `children` Snippet; others via `getContentfulComponent().slots` + `<NodesRenderer />` |
 
 ### 1. Register your components
 
@@ -1050,13 +1050,13 @@ To fetch by Experience id instead (when you already know its id), pass `{ spaceI
 
 `@contentful/experiences-angular` is the Angular adapter (peer range `^20 || ^21 || ^22`). Same `Config`, same `fetchExperience`, same `defineComponent`/`defineExperienceTemplate`, same design tokens. The differences follow from Angular having no prop spread and no lazy renderable-children primitive:
 
-| Concern                    | React                                          | Angular                                                                                          |
-| -------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Register a component       | `component:` takes a React component           | `component:` takes a standalone component class (`Type<unknown>`)                                |
-| Read design (escape hatch) | `useDesignValues()`                            | `injectDesignValues()` — returns a `Signal`, read it inside a `computed()`                       |
-| Runtime context            | `useExperience()` / `useContentfulComponent()` | `injectExperience()` / `injectContentfulComponent()`                                             |
-| Renderers                  | `<ServerExperienceRenderer />`                 | `<cf-server-experience>` / `<cf-experience>`                                                     |
-| Slots                      | each slot is a named React-node prop           | each slot is an `@Input()` holding `PortableRenderNode[]`, rendered with the exported `*cfNodes` |
+| Concern                    | React                                     | Angular                                                                                          |
+| -------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Register a component       | `component:` takes a React component      | `component:` takes a standalone component class (`Type<unknown>`)                                |
+| Read design (escape hatch) | `useDesignValues()`                       | `injectDesignValues()` — returns a `Signal`, read it inside a `computed()`                       |
+| Runtime context            | `useExperience()` / `useExperienceNode()` | `injectExperience()` / `injectContentfulComponent()`                                             |
+| Renderers                  | `<ServerExperienceRenderer />`            | `<cf-server-experience>` / `<cf-experience>`                                                     |
+| Slots                      | each slot is a named React-node prop      | each slot is an `@Input()` holding `PortableRenderNode[]`, rendered with the exported `*cfNodes` |
 
 Two Angular-only consequences worth knowing up front:
 
@@ -1559,11 +1559,11 @@ Client-side renderer. Same prop shape as `ServerExperienceRenderer`, including t
 
 Identity helper that narrows `resolveData` and `component` parameter types to your declared `Props`. A registry entry can also be a **bare component** (`Button` instead of `{ component: Button }`) when it needs no `defaults` or `resolveData`.
 
-| Field         | Type                                                                 | Required | Default | Description                                                                                                                                                                                                                      |
-| ------------- | -------------------------------------------------------------------- | -------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `defaults`    | `Partial<Props>`                                                     | no       | `{}`    | Lowest-precedence props. Merged in before content / resolveData / slots.                                                                                                                                                         |
-| `resolveData` | `(ctx: ResolveContext) => Partial<Props> \| Promise<Partial<Props>>` | no       | n/a     | Sync or async transform. Runs once per page during `resolveExperience` (before render). Receives `{ content, design (raw envelopes), experience }`.                                                                              |
-| `component`   | `ComponentType<Props>`                                               | yes      | n/a     | The React component. Receives the merged props (content + resolved design + `resolveData`). Design is also readable via `useDesignValues()`; runtime context and raw payload via `useExperience()` / `useContentfulComponent()`. |
+| Field         | Type                                                                 | Required | Default | Description                                                                                                                                                                                                                                  |
+| ------------- | -------------------------------------------------------------------- | -------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `defaults`    | `Partial<Props>`                                                     | no       | `{}`    | Lowest-precedence props. Merged in before content / resolveData / slots.                                                                                                                                                                     |
+| `resolveData` | `(ctx: ResolveContext) => Partial<Props> \| Promise<Partial<Props>>` | no       | n/a     | Sync or async transform. Runs once per page during `resolveExperience` (before render). Receives `{ content, design (raw envelopes), experience }`.                                                                                          |
+| `component`   | `ComponentType<Props>`                                               | yes      | n/a     | The React component. Receives the merged props (content + resolved design + `resolveData`). Design is also readable via `useDesignValues()`; runtime context via `useExperience()` and the raw payload via `useExperienceNode().contentful`. |
 
 ### `defineExperienceTemplate<Props>(config)`
 
@@ -1581,9 +1581,9 @@ Same shape as `defineComponent`. A coded Experience Template is an ordinary node
 
 `ToCssOptions`: `{ include?: string[]; exclude?: string[] }`, key filters applied against the original record keys.
 
-### `useExperience()` / `useContentfulComponent()` / `useContentfulExperienceTemplate()`
+### `useExperience()` / `useExperienceNode()`
 
-Read the runtime context and raw Contentful payload from inside a component. Call them at the top of your component body; nothing is injected as props. `useExperience()` returns the `RenderContext` (below). `useContentfulComponent()` and `useContentfulExperienceTemplate()` return the raw payload (below) or `null` outside a node / experience template.
+Read the runtime context and raw Contentful payload from inside a component. Call them at the top of your component body; nothing is injected as props. `useExperience()` returns the `RenderContext` (below). `useExperienceNode()` returns the node's raw payload as `contentful` (below), or `null` outside a node, plus the tracking carriers for the node's own elements. `useContentfulExperienceTemplate()` returns the experience template's payload.
 
 ### `MissingComponent`
 
@@ -1621,9 +1621,9 @@ const { slug, locale } = useExperience().metadata as PageMeta;
 
 **Contents must be plain serializable data.** `metadata` rides on the plan, which crosses server/client boundaries — functions, class instances, and client handles will not survive. Pass an id and rebuild the handle on the other side.
 
-### `useContentfulComponent()`: the raw payload
+### `useExperienceNode().contentful`: the raw payload
 
-`useContentfulComponent()` returns the unprocessed Contentful-side input for the enclosing node: unresolved design values, the originating `componentId`, the `nodeId` if the editor supplied one, and the `resolveData` output. (`useContentfulExperienceTemplate()` is the experience-template equivalent.)
+`useExperienceNode().contentful` is the unprocessed Contentful-side input for the enclosing node: unresolved design values, the originating `componentId`, the `nodeId` if the editor supplied one, and the `resolveData` output. For an experience template, use `useContentfulExperienceTemplate()`.
 
 Use it for:
 
@@ -1657,7 +1657,7 @@ The component receives a set of props composed in this order:
 
 So if `content.text === 'Hello'` and `defaults.text === 'Default'`, your component receives `text: 'Hello'`. Design sits below content and `resolveData`, so an explicit editorial or resolver value always wins over design when keys collide.
 
-The same resolved design values are also published on context, which is what the `useDesignValues()` escape hatch reads. Runtime context and the raw (pre-resolution) payload come through `useExperience()` and `useContentfulComponent()`, which are never injected as props.
+The same resolved design values are also published on context, which is what the `useDesignValues()` escape hatch reads. Runtime context and the raw (pre-resolution) payload come through `useExperience()` and `useExperienceNode().contentful`, which are never injected as props.
 
 Any same-named key coming from `contentProperties` (from XDA) takes precedence over a `defaults` value defined in `defineComponent` / `defineExperienceTemplate`. Only a field genuinely absent from `contentProperties` falls through to the `defaults` defined in `defineComponent` / `defineExperienceTemplate`.
 

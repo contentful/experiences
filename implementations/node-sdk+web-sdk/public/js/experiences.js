@@ -1,6 +1,6 @@
 import {
   documentToHtmlString,
-  getTrackingAttributes,
+  resolveExperienceTrackingAttributes,
   TRACKING_CLICKABLE_ATTRIBUTE,
 } from '/dist/rich-text.js';
 import { referenceNode } from '/dist/shared.js';
@@ -9,7 +9,7 @@ import { cloneTemplate } from './templates.js';
 // Reference app: fixed markup comes from the HTML response; the shared module
 // prepares data only. CMS text uses text APIs, Rich Text its Contentful renderer.
 function renderNode(node, identity, context, slotName) {
-  const p = referenceNode(node, identity, context.section === 'manual');
+  const p = referenceNode(node, identity, context.section === 'manual', context.references);
   const card = cloneTemplate('card').firstElementChild;
   if (slotName !== undefined) {
     card.classList.add('entry-card--slotted');
@@ -20,7 +20,7 @@ function renderNode(node, identity, context, slotName) {
   }
   const attributes = {
     ...p.attributes,
-    ...(context.section === 'auto' ? getTrackingAttributes(node.attribution) : {}),
+    ...(context.section === 'auto' ? resolveExperienceTrackingAttributes(node.attribution) : {}),
   };
   for (const [name, value] of Object.entries(attributes)) card.setAttribute(name, value);
   if (context.section === 'auto' && p.clickable)
@@ -57,7 +57,9 @@ export function renderExperience(plan, experienceId, section, { onManualRoot } =
   container.dataset.experienceId = experienceId;
   container.dataset.testid = `${section}-experience-${experienceId}`;
   if (section === 'auto')
-    for (const [name, value] of Object.entries(getTrackingAttributes(plan.attribution)))
+    for (const [name, value] of Object.entries(
+      resolveExperienceTrackingAttributes(plan.attribution)
+    ))
       container.setAttribute(name, value);
   container.querySelector('.entry-card__id-value').textContent = experienceId;
   // Consumer integration: retain partial content and show only diagnostic counts.
@@ -74,7 +76,11 @@ export function renderExperience(plan, experienceId, section, { onManualRoot } =
     empty.remove();
     plan.nodes.forEach((node, index) =>
       container.appendChild(
-        renderNode(node, `${section}-${experienceId}-${index}`, { section, onManualRoot })
+        renderNode(node, `${section}-${experienceId}-${index}`, {
+          section,
+          onManualRoot,
+          references: plan.attribution?.references ?? {},
+        })
       )
     );
   }

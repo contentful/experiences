@@ -1,6 +1,6 @@
 import {
   documentToHtmlString,
-  getTrackingAttributes,
+  resolveExperienceTrackingAttributes,
   TRACKING_CLICKABLE_ATTRIBUTE,
 } from '/dist/rich-text.js';
 import { cloneTemplate } from './templates.js';
@@ -57,20 +57,20 @@ function markSlot(card, name) {
 // Consumer integration, when tracking automatically: stamp actual scope roots using the
 // public helper. Only Fragment roots opt into clicks; child content inherits the
 // SDK's scope resolution. data-testid attributes play no role here.
-function stampAutomaticTracking(card, roots) {
-  const attributes = getTrackingAttributes({ roots });
+function stampAutomaticTracking(card, roots, references) {
+  const attributes = resolveExperienceTrackingAttributes({ roots });
   for (const [name, value] of Object.entries(attributes)) card.setAttribute(name, value);
-  if (roots.some((scope) => scope.entityKind === 'ExperienceFragment')) {
+  if (roots.some((key) => references[key]?.kind === 'ExperienceFragment')) {
     card.setAttribute(TRACKING_CLICKABLE_ATTRIBUTE, 'true');
   }
 }
 
 function prepareTracking(card, roots, context) {
-  if (context.section === 'auto') stampAutomaticTracking(card, roots);
+  if (context.section === 'auto') stampAutomaticTracking(card, roots, context.references);
   else if (roots.length) {
     // Consumer integration: one explicit element registration carries one target.
-    // Use its innermost delivered scope; automatic tracking retains every root key.
-    context.onManualRoot(card, roots.at(-1));
+    // Use its innermost delivered reference record; automatic tracking retains every root key.
+    context.onManualRoot(card, context.references[roots.at(-1)]);
   }
 }
 
@@ -97,13 +97,15 @@ function renderNode(node, identity, context, parentSlot) {
 }
 
 export function renderExperience(plan, experienceId, section, { onManualRoot } = {}) {
-  const context = { section, onManualRoot };
+  const context = { section, onManualRoot, references: plan.attribution?.references ?? {} };
   const container = cloneTemplate('experience').firstElementChild;
   // Consumer integration: each rendered plan container supplies its attribution once.
   // The SDK discovers its roots and distinguishes repeated presentations by this DOM
   // boundary; consumers need no lookup, namespace, session or tracking teardown.
   if (section === 'auto') {
-    for (const [name, value] of Object.entries(getTrackingAttributes(plan.attribution)))
+    for (const [name, value] of Object.entries(
+      resolveExperienceTrackingAttributes(plan.attribution)
+    ))
       container.setAttribute(name, value);
   }
   container.dataset.experienceId = experienceId;

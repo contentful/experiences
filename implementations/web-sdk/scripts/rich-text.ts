@@ -2,6 +2,6 @@
 // import these dependencies directly through their own bundler; no facade is required.
 export { documentToHtmlString } from '@contentful/rich-text-html-renderer';
 export {
-  getTrackingAttributes,
+  resolveExperienceTrackingAttributes,
   TRACKING_CLICKABLE_ATTRIBUTE,
 } from '@contentful/experiences-web/tracking-attributes';
