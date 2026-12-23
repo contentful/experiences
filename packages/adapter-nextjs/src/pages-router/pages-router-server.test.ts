@@ -161,13 +161,18 @@ describe('Pages native server response helper', () => {
       { ...options.resolveOptions, config: { components: {} } },
       { routeKey: '/page?q=hello+world' }
     );
-    expect(data.plan).toEqual({ ...plan, metadata: {} });
+    // The browser plan is the handoff's, never a sibling.
+    expect(data).not.toHaveProperty('plan');
     expect(data).toEqual({
       requestId: expect.any(String),
       routeKey: '/page?q=hello+world',
       experience: { experienceId: 'home' },
-      plan: { ...plan, metadata: {} },
-      handoff: { ...scope, cache: { scope: 'private-request' }, profileId: 'evaluated' },
+      handoff: {
+        ...scope,
+        cache: { scope: 'private-request' },
+        profileId: 'evaluated',
+        plan: { ...plan, metadata: {} },
+      },
     });
     expect(headers.get('Set-Cookie')).toEqual([
       'application=kept',
@@ -207,12 +212,14 @@ describe('Pages native server response helper', () => {
       { routeKey: '/page?q=hello+world' }
     );
     expect(request.fetchExperience).not.toHaveBeenCalled();
-    expect(data.plan).toEqual({ ...plan, metadata: {} });
+    expect(data).not.toHaveProperty('plan');
+    expect(data.handoff?.plan).toEqual({ ...plan, metadata: {} });
     expect(data.initialPagePayload).toEqual(pagePayload);
     expect(data.handoff).toEqual({
       ...scope,
       cache: { scope: 'private-request' },
       profileId: 'evaluated',
+      plan: { ...plan, metadata: {} },
     });
     expect(request.destroy).toHaveBeenCalledTimes(1);
   });

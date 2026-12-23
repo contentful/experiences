@@ -146,17 +146,22 @@ describe('published package entries', () => {
         process.stdout.write(JSON.stringify({
           names: Object.keys(actual).sort(),
           same: Object.keys(actual).every(name => actual[name] === shared[name]),
-          empty: actual.getTrackingAttributes(undefined),
-          scopes: actual.getTrackingAttributes({ roots: [{ key: 'first' }, { key: 'second' }] })
+          empty: actual.resolveExperienceTrackingAttributes(undefined),
+          refs: actual.resolveExperienceTrackingAttributes({ keys: [], roots: ['first', 'second'], slots: {} })
         }));
       `,
       ['@contentful/experiences-web']
     );
     expect(JSON.parse(result)).toEqual({
-      names: ['TRACKING_CLICKABLE_ATTRIBUTE', 'TRACKING_SCOPES_ATTRIBUTE', 'getTrackingAttributes'],
+      names: [
+        'TRACKING_ATTRIBUTION_ATTRIBUTE',
+        'TRACKING_CLICKABLE_ATTRIBUTE',
+        'TRACKING_REFS_ATTRIBUTE',
+        'resolveExperienceTrackingAttributes',
+      ],
       same: true,
       empty: {},
-      scopes: { 'data-ctfl-scopes': 'first second' },
+      refs: { 'data-ctfl-refs': 'first second' },
     });
   });
 
@@ -271,7 +276,7 @@ describe('published declarations', () => {
       import {
         configureServerExperiences, bindExperiencesRequest,
         createEventContext, type CreateEventContextOptions,
-        createRouteKey, serializePlan, serializeHandoff,
+        createRouteKey, serializeHandoff,
         createPrivateFetch, assertPublicRequestPolicy,
         applyPrivateResponseCache, persistAnonymousId,
         type RequestRuntime, type BindExperiencesRequestOptions,
@@ -286,7 +291,7 @@ describe('published declarations', () => {
         resolveNodeProps, createExperienceNode, ExperienceNode,
         type NodeSnapshot, type ResolvedNode, type ExperienceNodeProps
       } from '${packageName}/custom-renderer';
-      import { getTrackingAttributes, type TrackingAttributes } from '${packageName}/tracking-attributes';
+      import { resolveExperienceTrackingAttributes, type TrackingAttributes } from '${packageName}/tracking-attributes';
       import { ServerExperienceRenderer as sharedServer } from '@contentful/experiences-react/server';
       import { ExperienceRenderer as sharedClient } from '@contentful/experiences-react/client';
 
@@ -341,7 +346,7 @@ describe('published declarations', () => {
       explicitRequest.destroy();
       void unsupportedHandlerOptions;
       assertPublicRequestPolicy({ cache: { scope: 'static' }, context: { consent: false } });
-      void [actualRequest, contextHandler, createRouteKey, serializePlan,
+      void [actualRequest, contextHandler, createRouteKey,
         serializeHandoff, createPrivateFetch];
       const server: typeof sharedServer = ServerExperienceRenderer;
       const client: typeof sharedClient = ExperienceRenderer;
@@ -370,13 +375,14 @@ describe('published declarations', () => {
       bindAppServer({ spaceId: 'space', environmentId: 'master', delivery: { accessToken: 'server' }, config, browser: { delivery: { accessToken: () => 'browser' } } });
       const { ExperiencesRoot, Experience } = appServer.request;
       const requestProps: Parameters<typeof Experience>[0] = {
-        as: 'section', rootProps: { id: 'experience', 'data-host': 'root' }
+        wrapper: { as: 'section', id: 'experience', 'data-host': 'root' },
+        scope: { wrapper: { className: 'scope' }, clickable: true },
+        component: ({ registration }) => ({ wrapper: registration.id ? { as: 'div' } : false }),
+        children: (content, { trackingAttributes }) => <section {...trackingAttributes}>{content}</section>,
       };
       Experience({ renderError: () => null });
-      // @ts-expect-error DOM event handlers cannot cross the request RSC boundary.
-      Experience({ rootProps: { onClick: () => {} } });
-      // @ts-expect-error Custom components belong in the client binding.
-      Experience({ as: () => null });
+      // @ts-expect-error DOM event handlers are not wrapper fields.
+      Experience({ wrapper: { onClick: () => {} } });
       appServer.Experience({ experience: plan, renderError: () => null });
       const composedApp = bindAppServer({ spaceId: 'space', environmentId: 'master', delivery: { accessToken: 'server' }, config, request: {
         experience: { experienceId: 'home', locale: 'en', parameters: { variant: 'home' } },
@@ -431,11 +437,15 @@ describe('published declarations', () => {
       const automaticApp = bindAppServer({
         spaceId: 'space', environmentId: 'master', delivery: { accessToken: 'server' }, config,
       }, { request: { Experience: appClient.request.Experience, ExperiencesRoot: appClient.request.ExperiencesRoot } });
-      automaticApp.request.Experience({ as: 'section', rootProps: { id: 'content' } });
+      automaticApp.request.Experience({ wrapper: { as: 'section', id: 'content' }, scope: { wrapper: false } });
       // @ts-expect-error Client renderer callbacks belong in the injected client module.
       automaticApp.request.Experience({ renderError: () => null });
-      // @ts-expect-error DOM handlers cannot cross the server-to-client boundary.
-      automaticApp.request.Experience({ rootProps: { onClick: () => {} } });
+      // @ts-expect-error A render prop cannot cross the server-to-client boundary.
+      automaticApp.request.Experience({ children: (content: unknown) => content });
+      // @ts-expect-error A scope function cannot cross the server-to-client boundary.
+      automaticApp.request.Experience({ scope: () => ({}) });
+      // @ts-expect-error A component type cannot cross the server-to-client boundary.
+      automaticApp.request.Experience({ wrapper: { as: () => null } });
       bindAppServer({ spaceId: 'space', environmentId: 'master', delivery: { accessToken: 'server' }, config,
         // @ts-expect-error Factory-only browser configuration lacks server transport credentials.
         preview: previewConfig, request: { experience: { experienceId: 'home' } } });
@@ -501,7 +511,7 @@ describe('published declarations', () => {
         ExperiencesRoot({ experienceId: 'home' });
         // @ts-expect-error Request analytics roots do not select an Experience.
         appClient.request.ExperiencesAnalyticsRoot({ experienceId: 'home' });
-        const tree = <ExperiencesRoot result={result}><Experience result={result} as="section" /><Experience /></ExperiencesRoot>;
+        const tree = <ExperiencesRoot result={result}><Experience result={result} wrapper={{ as: 'section' }} /><Experience /></ExperiencesRoot>;
         void tree;
         // @ts-expect-error Descriptor overlays cannot change the supplied request result.
         Experience({ result, experienceId: 'different' });
@@ -520,7 +530,7 @@ describe('published declarations', () => {
         pagesClient.ExperiencesRoot({ experienceId: 'home' });
         // @ts-expect-error Ordinary Pages analytics does not select content.
         pagesClient.ExperiencesAnalyticsRoot({ experienceId: 'home' });
-        const tree = <ExperiencesRoot result={result}><Experience result={result} as="section" /><Experience /></ExperiencesRoot>;
+        const tree = <ExperiencesRoot result={result}><Experience result={result} wrapper={{ as: 'section' }} /><Experience /></ExperiencesRoot>;
         const analytics = <ExperiencesAnalyticsRoot result={result}><p>Server content</p></ExperiencesAnalyticsRoot>;
         void [tree, analytics];
         pagesClient.Experience({ experienceId: 'home', initialPlan: plan, parameters: { variant: 'home' } });
@@ -557,7 +567,7 @@ describe('published declarations', () => {
       void [appServer, appClient, pagesServer, pagesClient, cacheMiddleware, requestProps, composedPagesOptions, tree];
       const serverProps: ServerExperienceRendererProps = { experience: null, config };
       const clientProps: ExperienceRendererProps = { experience: null, config };
-      const attrs: TrackingAttributes = getTrackingAttributes(undefined);
+      const attrs: TrackingAttributes = resolveExperienceTrackingAttributes(undefined);
       declare const plan: PortableRenderPlan;
       declare const hookOptions: UseExperiencePlanOptions;
       declare const snapshot: NodeSnapshot;

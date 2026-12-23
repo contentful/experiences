@@ -2,6 +2,8 @@
 // to XDA descriptor evaluation rather than selected-optimization resolution.
 import {
   ServerExperienceRenderer,
+  type ReferenceWrapperOptions,
+  type ScopeResult,
   type ServerExperienceRendererProps,
 } from '@contentful/experiences-react/server';
 import {
@@ -73,23 +75,35 @@ export type BoundServerRequestRootProps = Omit<
 export type AppRouterExperienceResult<E extends FetchExperienceOptions = FetchExperienceOptions> =
   ServerRequestResult<E>;
 
-/** Server renderer callbacks stay on the server; DOM handlers belong in client components. */
+/**
+ * The server renderer runs where the request runs, so its function forms (`scope`, `component`
+ * and the `children` render prop) are allowed here.
+ */
 export type ServerRequestExperienceProps = Omit<
   ServerExperienceRendererProps,
-  'experience' | 'config' | 'as' | 'rootProps'
-> & {
-  readonly as?: Extract<ServerExperienceRendererProps['as'], string>;
-  readonly rootProps?: Omit<
-    NonNullable<ServerExperienceRendererProps['rootProps']>,
-    Extract<keyof NonNullable<ServerExperienceRendererProps['rootProps']>, `on${string}`>
-  >;
-};
+  'experience' | 'config'
+>;
 
-/** Client renderer callbacks must be configured in the injected client module. */
+/** A wrapper that can cross the RSC boundary: an object whose `as` is an intrinsic element. */
+type SerializableWrapper =
+  | false
+  | (Omit<ReferenceWrapperOptions, 'as'> & {
+      as?: Extract<ReferenceWrapperOptions['as'], string>;
+    });
+
+/**
+ * Props that cross to the injected client module must serialize. Client renderer callbacks
+ * belong in that module, and `scope`, `component` and `wrapper.as` take their object forms
+ * (no functions, no component types).
+ */
 export type ServerRequestClientExperienceProps = Omit<
   ServerRequestExperienceProps,
-  'renderError' | 'renderUnknown'
->;
+  'renderError' | 'renderUnknown' | 'children' | 'wrapper' | 'scope' | 'component'
+> & {
+  readonly wrapper?: SerializableWrapper;
+  readonly scope?: Omit<ScopeResult, 'wrapper'> & { wrapper?: SerializableWrapper };
+  readonly component?: { wrapper?: SerializableWrapper };
+};
 
 export type ServerExperienceProps = Omit<ServerExperienceRendererProps, 'experience' | 'config'> &
   (
@@ -127,7 +141,10 @@ export function bindAppRouterServerExperiences(
 }
 
 function createAppRouterServerExperiences<
-  PresentationProps extends ServerRequestExperienceProps,
+  PresentationProps extends Omit<
+    ServerRequestExperienceProps,
+    'children' | 'wrapper' | 'scope' | 'component'
+  >,
   E extends FetchExperienceOptions = FetchExperienceOptions,
 >(options: AppRouterServerConfig, client?: AppRouterServerOptions) {
   const {
@@ -272,15 +289,27 @@ function createAppRouterServerExperiences<
     const result = await loadPresentation();
     if (result.plan === undefined && result.contentError === undefined) return null;
     if (client?.request?.Experience)
-      return createElement(client.request.Experience, { ...props, result: browserResult(result) });
+      return createElement(client.request.Experience, {
+        // The client binding's types already exclude what cannot serialize (see
+        // ServerRequestClientExperienceProps); the generic cannot prove it here.
+        ...(props as Omit<PresentationProps, 'children'>),
+        result: browserResult(result),
+      } as RequestExperienceProps);
     return result.plan ? (
-      <ServerExperienceRenderer {...props} config={config} experience={result.plan} />
+      <ServerExperienceRenderer embedRecords {...props} config={config} experience={result.plan} />
     ) : null;
   }
 
   async function Experience(props: ServerExperienceProps) {
     if (props.experience !== undefined) {
-      return <ServerExperienceRenderer {...props} config={config} experience={props.experience} />;
+      return (
+        <ServerExperienceRenderer
+          embedRecords
+          {...props}
+          config={config}
+          experience={props.experience}
+        />
+      );
     }
     assertExperienceSelector(props);
     const {
@@ -335,7 +364,14 @@ function createAppRouterServerExperiences<
         if (getRedirectError(plan.redirect.path)) return null;
         redirect(plan.redirect.path);
       }
-      return <ServerExperienceRenderer {...presentation} experience={plan} config={config} />;
+      return (
+        <ServerExperienceRenderer
+          embedRecords
+          {...presentation}
+          experience={plan}
+          config={config}
+        />
+      );
     } finally {
       request.destroy();
     }
