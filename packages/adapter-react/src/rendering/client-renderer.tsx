@@ -18,6 +18,7 @@ import {
 import type { ExperienceContext, PortableRenderPlan } from '@contentful/experiences-sdk-core';
 
 import { renderClientPlanWrapper, renderClientWrapper } from './client-reference-wrapper.js';
+import { planTrackingAttributes } from './reference-wrapper.js';
 import { ExperienceBoundary, hasPlanWrapper } from './experience-boundary.js';
 import { isRuntimeInstrumented } from './instrumentation.js';
 import { NodeRootBoundaryContext } from '../tracking/bound-node-roots.js';
@@ -68,6 +69,7 @@ export function ClientExperienceRenderer({
   trackClicks,
   trackHovers,
   trackViews,
+  children,
   onNodeRoot,
   renderUnknown = MissingComponent,
   renderError = ComponentError,
@@ -94,6 +96,32 @@ export function ClientExperienceRenderer({
     [root]
   );
   const planWrapped = hasPlanWrapper(instrumented, wrapper);
+  const attribution = experience?.attribution;
+  const experienceKey = attribution?.experience;
+  const experienceRecord = experienceKey ? attribution?.references[experienceKey] : undefined;
+  // The element `trackingRef` linked, and the release for its registration.
+  const linked = useRef<{ element: HTMLElement; release: (() => void) | undefined } | undefined>(
+    undefined
+  );
+  // Follows the render root and the plan, like the plan wrapper's ref: a callback that kept the
+  // first root would leave a new root without its occurrence element.
+  const trackingRef = useCallback(
+    (element: HTMLElement | null) => {
+      const previous = linked.current;
+      linked.current = undefined;
+      if (previous) {
+        previous.release?.();
+        if (root.element === previous.element) root.element = null;
+      }
+      if (!element || !instrumented || planWrapped) return;
+      root.element = element;
+      linked.current = {
+        element,
+        release: experienceRecord ? root.scope()?.register(element, experienceRecord) : undefined,
+      };
+    },
+    [root, instrumented, planWrapped, experienceRecord]
+  );
   const warnedBoundary = useRef(false);
   useEffect(() => {
     if (!experience || !instrumented) return;
@@ -116,6 +144,25 @@ export function ClientExperienceRenderer({
         'A custom "wrapper.as" component must forward the ref to its HTML root for "onNodeRoot" registration.'
     );
   }, [experience, onNodeRoot, planWrapped, root]);
+  const warnedIdentity = useRef(false);
+  const untrackedExperience =
+    instrumented && !planWrapped && !!attribution?.experience && attribution.identity === undefined;
+  useEffect(() => {
+    if (
+      process.env.NODE_ENV === 'production' ||
+      warnedIdentity.current ||
+      !untrackedExperience ||
+      root.element
+    ) {
+      return;
+    }
+    warnedIdentity.current = true;
+    console.warn(
+      '[@contentful/experiences-react] The plan wrapper is not drawn ("wrapper={false}") and the plan has no ' +
+        '"experienceId", so nothing links the Experience to your element: its views, hovers and clicks will ' +
+        'not be tracked until the plan has an "experienceId".'
+    );
+  }, [untrackedExperience, root]);
   const [renderDiagnostics, setRenderDiagnostics] = useState<Error[]>([]);
   // A `setState` updater rather than the SSR renderer's plain-array push: this
   // tree stays mounted and interactive, so a component that throws well after
@@ -160,6 +207,25 @@ export function ClientExperienceRenderer({
     metadata: { ...DEFAULT_CONTEXT.metadata, ...experience.metadata, ...(metadata ?? {}) },
   };
 
+  const tree = (
+    <NodesRenderer
+      nodes={experience.nodes}
+      config={config}
+      renderUnknown={renderUnknown}
+      renderError={renderError}
+      onDiagnostic={onDiagnostic}
+      onNodeRoot={onNodeRoot}
+      wrapping={{
+        enabled: instrumented,
+        attribution: experience.attribution,
+        scope,
+        component,
+        tracking: { clickable, trackClicks, trackHovers, trackViews },
+        renderWrapper: renderClientWrapper,
+      }}
+    />
+  );
+
   return (
     <ExperienceProvider value={renderContext}>
       <ReferenceRootContext.Provider value={root}>
@@ -180,22 +246,22 @@ export function ClientExperienceRenderer({
         see component-error-boundary.tsx for why that specifically matters.
       */}
             <DiagnosticReporterContext.Provider value={onDiagnostic}>
-              <NodesRenderer
-                nodes={experience.nodes}
-                config={config}
-                renderUnknown={renderUnknown}
-                renderError={renderError}
-                onDiagnostic={onDiagnostic}
-                onNodeRoot={onNodeRoot}
-                wrapping={{
-                  enabled: instrumented,
-                  attribution: experience.attribution,
-                  scope,
-                  component,
-                  tracking: { clickable, trackClicks, trackHovers, trackViews },
-                  renderWrapper: renderClientWrapper,
-                }}
-              />
+              {children
+                ? children(tree, {
+                    trackingAttributes: planTrackingAttributes(
+                      experience,
+                      instrumented,
+                      planWrapped,
+                      {
+                        clickable,
+                        trackClicks,
+                        trackHovers,
+                        trackViews,
+                      }
+                    ),
+                    trackingRef,
+                  })
+                : tree}
             </DiagnosticReporterContext.Provider>
             {resolvedDebug ? (
               <DebugExperience

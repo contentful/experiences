@@ -10,13 +10,20 @@ import {
   resolveExperienceTrackingAttributes,
   TRACKING_CLICKABLE_ATTRIBUTE,
 } from '@contentful/experiences-runtime';
-import type { PlanAttribution, ReferenceAttribution } from '@contentful/experiences-sdk-core';
+import type {
+  PlanAttribution,
+  PortableRenderPlan,
+  ReferenceAttribution,
+} from '@contentful/experiences-sdk-core';
 
 import type {
   ReferenceWrapperConfig,
   ReferenceWrapperOptions,
 } from '../tracking/reference-wrapper-types.js';
-import type { ExperienceTrackingOptions } from '../tracking/root-binding-types.js';
+import type {
+  ExperienceTrackingAttributes,
+  ExperienceTrackingOptions,
+} from '../tracking/root-binding-types.js';
 
 /** What to draw: the element type and every prop except `children` and `ref`. */
 export interface WrapperSpec {
@@ -117,7 +124,9 @@ export function referenceWrapperAttributes(
  * binds to the records the hand-off or `setPlan` wrote for that identity, never the records
  * themselves, so a component that renders on both server and client emits the same markup.
  * Without an identity the marker is `{ "references": {} }`: the container still bounds its
- * references, and the client binds them through the plan wrapper element itself.
+ * references, and the client binds them through the plan wrapper element itself. That only holds
+ * while the renderer draws that wrapper: with `wrapper={false}` nothing links the Experience to the
+ * integrator's element, so it goes untracked until the plan has an `experienceId`.
  */
 export function planWrapperAttributes(
   attribution: PlanAttribution | undefined,
@@ -131,4 +140,18 @@ export function planWrapperAttributes(
     }),
     ...trackingOverrideAttributes(tracking),
   };
+}
+
+/**
+ * The plan's attributes for an element the integrator draws (`wrapper={false}`). Empty when the
+ * renderer draws the plan wrapper, which already carries them, or when instrumentation is off.
+ */
+export function planTrackingAttributes(
+  plan: PortableRenderPlan,
+  instrumented: boolean,
+  planWrapped: boolean,
+  tracking: ExperienceTrackingOptions
+): ExperienceTrackingAttributes {
+  if (!instrumented || planWrapped) return {};
+  return planWrapperAttributes(plan.attribution, tracking) as ExperienceTrackingAttributes;
 }

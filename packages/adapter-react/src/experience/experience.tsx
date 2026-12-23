@@ -15,7 +15,7 @@ import {
 } from './use-managed-experience.js';
 
 interface ExperiencePresentationProps
-  extends Omit<ClientExperienceRendererProps, 'experience'>, ExperienceNotifications {
+  extends Omit<ClientExperienceRendererProps, 'experience' | 'children'>, ExperienceNotifications {
   readonly loadingFallback?: ReactNode | ((result: ManagedExperienceResult) => ReactNode);
   readonly errorFallback?: ReactNode | ((result: ManagedExperienceResult) => ReactNode);
   readonly children?: (result: ManagedExperienceResult) => ReactNode;
@@ -49,7 +49,11 @@ export function Experience(props: ManagedExperienceProps): ReactNode {
   if (children) return children(result);
   if (result.redirect) return null;
   // Usable content survives refresh and preview errors; callbacks can present both explicitly.
-  if (result.data) return <ClientExperienceRenderer {...props} experience={result.data} />;
+  if (result.data) {
+    // `children` here replaces the presentation; it is not the renderer's content function.
+    const { children: _children, ...renderer } = props;
+    return <ClientExperienceRenderer {...renderer} experience={result.data} />;
+  }
   const fallback = result.error ? errorFallback : loadingFallback;
   return (typeof fallback === 'function' ? fallback(result) : fallback) ?? null;
 }

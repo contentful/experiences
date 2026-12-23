@@ -13,6 +13,9 @@ import {
   type RefObject,
 } from 'react';
 
+import { getNodeTrackingAttributes } from './node-tracking-attributes.js';
+import { NodeCarriersContext } from './node-carriers.js';
+import { TRACKING_REFS_ATTRIBUTE } from '@contentful/experiences-runtime';
 import { ReferenceRootContext } from './reference-root.js';
 
 import type { NodeSnapshot } from '../nodes/resolve-node-props.js';
@@ -55,6 +58,16 @@ export function BoundNodeRoots({
   const boundary = useContext(NodeRootBoundaryContext);
   const records = useContext(ReferenceRootContext)?.records;
   const attribution = node.contentful.attribution;
+  const carriers = useContext(NodeCarriersContext)?.carriers;
+  const carrierKey = carriers?.join(' ') ?? '';
+  // A wrapped reference is carried by its wrapper; the roots stamp only what no wrapper carries.
+  const carried = useMemo(
+    () =>
+      carriers?.length
+        ? getNodeTrackingAttributes({ keys: [...carriers], roots: [...carriers], slots: {} }, {})
+        : undefined,
+    [carrierKey]
+  );
   const latestNode = useRef(node);
   const previousNode = useRef<NodeSnapshot | undefined>(undefined);
   // Compare committed values, never update this cache during an abandoned render.
@@ -125,11 +138,11 @@ export function BoundNodeRoots({
           if (callerRef) keyedRefs.withRef.set(callerRef, record);
           else keyedRefs.withoutRef = record;
         }
-        // The node's wrapper carries its references. NT-4732: unwrapped roots stamp `data-ctfl-refs` here.
-        return { ...rootProps, ref: record.ref };
+        // The SDK's `data-ctfl-refs` always wins over a caller's.
+        return { ...rootProps, ...carried, ref: record.ref };
       },
     }),
-    [attribution]
+    [attribution, carried]
   );
 
   // Snapshot wrappers are recreated during traversal; only committed data belongs to callbacks.
@@ -187,9 +200,13 @@ export function BoundNodeRoots({
     ) {
       return;
     }
-    // NT-4732: check the root's `data-ctfl-refs` once carriers stamp it; for now, that it is in the boundary.
+    // A root forwards the binding when it is in the plan boundary and, if the node carries
+    // references, when it kept the `data-ctfl-refs` the binding stamped.
     const forwarded = [...roots.current.values()].some(
-      ({ element }) => element && (!boundary || boundary.current?.contains(element))
+      ({ element }) =>
+        element &&
+        (!boundary || boundary.current?.contains(element)) &&
+        (!carried || element.hasAttribute(TRACKING_REFS_ATTRIBUTE))
     );
     if (!forwarded) {
       warned.current = true;
@@ -199,7 +216,7 @@ export function BoundNodeRoots({
           'Spread the returned attributes and ref onto each actual root.'
       );
     }
-  }, [node, rootProp, attribution, onNodeRoot, boundary, binding]);
+  }, [node, rootProp, attribution, onNodeRoot, boundary, binding, carried]);
 
   return createElement(
     component,

@@ -19,6 +19,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { NodeAttribution } from '@contentful/experiences-sdk-core';
 
 import { BoundNodeRoots, NodeRootBoundaryContext } from './bound-node-roots';
+import { NodeCarriersProvider } from './node-carriers';
 import { ReferenceRoot, ReferenceRootContext } from './reference-root';
 import type { NodeSnapshot } from '../nodes/resolve-node-props';
 import type {
@@ -168,7 +169,7 @@ describe('BoundNodeRoots', () => {
     expect(firstRef.current).toBe(article);
     expect(secondRef).toHaveBeenCalledExactlyOnceWith(aside);
     expect(article.outerHTML).toContain('class="caller" aria-label="card" data-custom="5"');
-    // The node's wrapper carries its references; roots stamp nothing until NT-4732.
+    // The node's wrapper carries its references; roots stamp nothing.
     expect(
       Array.from(container.children).map((root) => root.getAttribute('data-ctfl-refs'))
     ).toEqual([null, null]);
@@ -517,5 +518,43 @@ describe('BoundNodeRoots', () => {
     });
     await unmount();
     expect(cleanup).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('BoundNodeRoots carriers', () => {
+  const carried = (children: ReactElement) => (
+    <NodeCarriersProvider value={{ contentful: node.contentful, carriers: ['card-ref'] }}>
+      {children}
+    </NodeCarriersProvider>
+  );
+
+  it('stamps the references no wrapper carries on every root, and the SDK value wins', async () => {
+    function Pair({ root }: { root: ExperienceRootBinding }) {
+      return (
+        <>
+          <header {...root.getRootProps('header', { 'data-ctfl-refs': 'caller' })} />
+          <footer {...root.getRootProps('footer')} />
+        </>
+      );
+    }
+    await render(
+      carried(<BoundNodeRoots component={Pair} node={node} rootProp="root" props={{}} />)
+    );
+    expect(
+      Array.from(container.children).map((root) => root.getAttribute('data-ctfl-refs'))
+    ).toEqual(['card-ref', 'card-ref']);
+  });
+
+  it('warns once when a root drops the stamped references', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    function Drops({ root }: { root: ExperienceRootBinding }) {
+      const { 'data-ctfl-refs': _dropped, ...rest } = root.getRootProps();
+      return <article {...rest} />;
+    }
+    await render(
+      carried(<BoundNodeRoots component={Drops} node={node} rootProp="root" props={{}} />)
+    );
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn.mock.calls[0]![0]).toContain('did not forward');
   });
 });
