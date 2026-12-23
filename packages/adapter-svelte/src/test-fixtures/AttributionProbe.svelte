@@ -8,6 +8,6 @@
   const contentful = getContentfulComponent();
 </script>
 
-<span data-scopes data-json={JSON.stringify(contentful?.attribution ?? null)}
-  >{contentful?.attribution?.scopes.map((s) => s.entityId).join(',') ?? ''}</span
+<span data-keys data-json={JSON.stringify(contentful?.attribution ?? null)}
+  >{contentful?.attribution?.keys.join(',') ?? ''}</span
 >

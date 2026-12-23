@@ -26,7 +26,7 @@ const config: Config = { components: { probe: AttributionProbe } };
 const sourceMap = (experienceId: string) => minimalSourceMap({ experienceId });
 
 describe('getContentfulComponent().attribution (client build)', () => {
-  it('exposes the node attribution and replaces it when a plan reuses the node id', async () => {
+  it('exposes the node attribution and keeps one live instance when a plan reuses the node id', async () => {
     const first = await resolveExperience(payload, config, { sourceMap: sourceMap('exp-a') });
     const second = await resolveExperience(payload, config, { sourceMap: sourceMap('exp-b') });
     const cleared = await resolveExperience(payload, config);
@@ -34,15 +34,15 @@ describe('getContentfulComponent().attribution (client build)', () => {
     const { container, rerender } = render(ClientExperienceRenderer, {
       props: { experience: first, config } as never,
     });
-    const text = () => container.querySelector('[data-scopes]')?.textContent;
-    expect(text()).toBe('exp-a');
+    const text = () => container.querySelector('[data-keys]')?.textContent;
+    expect(text()).toBe(first.nodes[0]!.attribution!.keys.join(','));
     // Exactly what the plan carries: the same value React and Angular are held to.
-    expect(container.querySelector('[data-scopes]')?.getAttribute('data-json')).toBe(
+    expect(container.querySelector('[data-keys]')?.getAttribute('data-json')).toBe(
       JSON.stringify(first.nodes[0]!.attribution)
     );
 
     await rerender({ experience: second, config } as never);
-    expect(text()).toBe('exp-b');
+    expect(text()).toBe(second.nodes[0]!.attribution!.keys.join(','));
 
     await rerender({ experience: cleared, config } as never);
     expect(text()).toBe('');
@@ -67,9 +67,9 @@ describe('an unusable source map (client build)', () => {
         props: { experience: plan, config } as never,
       });
 
-      expect(container.querySelector('[data-scopes]')).not.toBeNull();
-      expect(container.querySelector('[data-scopes]')?.textContent).toBe('');
-      expect(container.querySelector('[data-scopes]')?.getAttribute('data-json')).toBe('null');
+      expect(container.querySelector('[data-keys]')).not.toBeNull();
+      expect(container.querySelector('[data-keys]')?.textContent).toBe('');
+      expect(container.querySelector('[data-keys]')?.getAttribute('data-json')).toBe('null');
       expect(plan.diagnostics).toEqual([]);
     }
   );
@@ -97,7 +97,7 @@ describe('getContentfulExperienceTemplate().attribution (client build)', () => {
       leaf: { kind: 'ExperienceTemplate', id: 'page' },
     });
 
-  it('exposes the template node attribution and replaces it when a plan reuses the node id', async () => {
+  it('exposes the template node attribution and keeps one live instance when a plan reuses the node id', async () => {
     const payload: ExperiencePayload = { nodes: [templateNode] };
     const first = await resolveExperience(payload, templateConfig, {
       sourceMap: templateMap('exp-a'),
@@ -109,10 +109,10 @@ describe('getContentfulExperienceTemplate().attribution (client build)', () => {
     const { container, rerender } = render(ClientExperienceRenderer, {
       props: { experience: first, config: templateConfig } as never,
     });
-    const text = () => container.querySelector('[data-template-scopes]')?.textContent?.trim();
-    expect(text()).toBe('exp-a');
+    const text = () => container.querySelector('[data-template-keys]')?.textContent?.trim();
+    expect(text()).toBe(first.nodes[0]!.attribution!.keys.join(','));
 
     await rerender({ experience: second, config: templateConfig } as never);
-    expect(text()).toBe('exp-b');
+    expect(text()).toBe(second.nodes[0]!.attribution!.keys.join(','));
   });
 });

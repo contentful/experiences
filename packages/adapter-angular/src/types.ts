@@ -50,8 +50,8 @@ export interface ContentfulComponent {
   design: Record<string, DesignPropValue>;
   resolved?: Record<string, unknown>;
   /**
-   * Reportable scopes this node belongs to (Experience, persisted Fragment),
-   * resolved from the source map. Absent unless the fetch opted into
+   * References this node belongs to (`keys`), the ones it is top-level of
+   * (`roots`) and its own slots, resolved from the source map. Absent unless the fetch opted into
    * `extensions.sourceMap` and the node has an id. Plain, serializable data.
    */
   attribution?: NodeAttribution;
@@ -76,8 +76,8 @@ export interface ContentfulExperienceTemplate {
   design: Record<string, DesignPropValue>;
   resolved?: Record<string, unknown>;
   /**
-   * Reportable scopes this node belongs to (Experience, persisted Fragment),
-   * resolved from the source map. Absent unless the fetch opted into
+   * References this node belongs to (`keys`), the ones it is top-level of
+   * (`roots`) and its own slots, resolved from the source map. Absent unless the fetch opted into
    * `extensions.sourceMap` and the node has an id. Plain, serializable data.
    */
   attribution?: NodeAttribution;
