@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ExperiencePayload } from '@contentful/experiences-sdk-core';
 import {
   toConsentState,
+  projectHandoffPlan,
   type FetchExperienceOptions,
   type FetchResolveOptions,
   type OptimizationEventStreamEvent,
@@ -161,14 +162,14 @@ describe('fetchHandoff', () => {
       vi.spyOn(sdk.eventBuilder, 'buildTrack'),
       vi.spyOn(sdk.eventBuilder, 'buildPageView'),
     ];
-    const { handoff, error, plan } = await produce(
+    const { handoff, error } = await produce(
       request,
       { experienceId: 'experience', personalization: { events } },
       resolver,
       { routeKey: '/home?sort=popular' }
     );
     expect(error).toBeUndefined();
-    expect(plan).toBeDefined();
+    expect(handoff.plan).toBeDefined();
     expect(commit).not.toHaveBeenCalled();
     expect(fetch).toHaveBeenCalledOnce();
     expect(fetch.mock.calls[0]![0].personalization?.preflight).toBe(true);
@@ -210,14 +211,14 @@ describe('fetchHandoff', () => {
       else vi.spyOn(sdk, 'resolveExperience').mockRejectedValueOnce(failure);
       const request = createRequest({ consent: true, profile: { id: 'incoming' } });
       const events = options.personalization.events;
-      const { handoff, error, plan } = await produce(
+      const { handoff, error } = await produce(
         request,
         { ...selector, locale: 'de-DE', personalization: options.personalization },
         resolver,
         route
       );
       expect(error).toBe(failure);
-      expect(plan).toBeUndefined();
+      expect(handoff.plan).toBeUndefined();
       expect(handoff.replay?.events).toEqual(events);
       expect(handoff.profileId).toBe(stage === 'fetch' ? 'incoming' : 'xda-profile');
       expect(handoff.state).toEqual(
@@ -265,10 +266,10 @@ describe('fetchHandoff', () => {
     expect(hook).toHaveBeenCalledOnce();
     expect(fetch).not.toHaveBeenCalled();
     hold.resolve();
-    const { handoff, plan, error } = await pending;
+    const { handoff, error } = await pending;
     expect(hook.mock.calls.map(([event]) => event.type)).toEqual(['identify', 'track']);
     expect(handoff.replay?.events).toEqual(fetch.mock.calls[0]![0].personalization?.events);
-    expect(plan).toBeDefined();
+    expect(handoff.plan).toBeDefined();
     expect(error).toBeUndefined();
     expect(fetch).toHaveBeenCalledOnce();
     expect(commit).not.toHaveBeenCalled();
@@ -324,7 +325,10 @@ describe('fetchHandoff', () => {
     expect(fetch.mock.calls[0]![0].personalization?.events).toEqual([original]);
     expect(handoff.replay?.events).toEqual([original]);
     expect(raw).toEqual(original);
+    expect(handoff.plan).toBeDefined();
+    expect(handoff.plan?.personalization).toBeUndefined();
     expect(plan?.personalization?.profile?.id).toBe('xda-profile');
+    expect(handoff.state?.profile?.id).toBe('xda-profile');
     expect(request.profile?.id).toBe('xda-profile');
     expect(error).toBeUndefined();
     expect(commit).not.toHaveBeenCalled();
@@ -375,13 +379,14 @@ describe('fetchHandoff', () => {
   });
 
   it('returns a private aggregate without synthesizing event intent', async () => {
-    const { request, fetch, commit, produce } = setup();
+    const { sdk, request, fetch, commit, produce } = setup();
     const { handoff } = await produce(request, { experienceId: 'experience' }, resolver, route);
     expect(handoff).toEqual({
       ...scope,
       cache: { scope: 'private-request' },
       profileId: 'xda-profile',
       state: { profile: profileFixture('xda-profile') },
+      plan: projectHandoffPlan(await sdk.resolveExperience(payload(), resolver)),
     });
     expect(fetch.mock.calls[0]![0].personalization).toBeUndefined();
     expect(commit).not.toHaveBeenCalled();
@@ -399,7 +404,7 @@ describe('fetchHandoff', () => {
     );
     expect(result.redirect).toEqual({ path: '/target' });
     expect(result.handoff.replay?.events).toHaveLength(1);
-    expect(result.plan).toBeUndefined();
+    expect(result.handoff.plan).toBeUndefined();
     expect(resolve).not.toHaveBeenCalled();
     expect(fetch).toHaveBeenCalledOnce();
   });
