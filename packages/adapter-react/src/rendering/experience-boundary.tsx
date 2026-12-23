@@ -1,7 +1,8 @@
 /*
  * The plan wrapper: the one wrapper that is shared by the plan and the outermost Experience.
  * `wrapper` configures it only. It carries the container marker, an identity-only blob, never the
- * records, so server and client render the same markup.
+ * records, so server and client render the same markup. `records` is the exception, for a React
+ * Server Component, whose HTML is never rendered again.
  */
 
 import { createElement, Fragment, type ReactNode } from 'react';
@@ -25,6 +26,8 @@ export interface ExperienceBoundaryProps {
   tracking: ExperienceTrackingOptions;
   /** Instrumentation off renders no wrappers at all. */
   enabled: boolean;
+  /** The blob carries the records, for output the browser never renders again. */
+  records?: boolean;
   /** Draws the spec. The client path swaps in one that records the element. */
   renderPlanWrapper?: (
     spec: WrapperSpec,
@@ -43,6 +46,7 @@ export function ExperienceBoundary({
   wrapper,
   tracking,
   enabled,
+  records = false,
   renderPlanWrapper = (spec, _reference, children) =>
     createElement(spec.element, spec.props, children),
   children,
@@ -54,7 +58,11 @@ export function ExperienceBoundary({
       ? undefined
       : attribution.references[attribution.experience];
   return renderPlanWrapper(
-    resolveWrapperSpec(wrapper || undefined, own, planWrapperAttributes(attribution, tracking)),
+    resolveWrapperSpec(
+      wrapper || undefined,
+      own,
+      planWrapperAttributes(attribution, tracking, records)
+    ),
     own,
     children
   );

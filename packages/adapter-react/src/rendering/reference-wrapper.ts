@@ -125,14 +125,18 @@ export function referenceWrapperAttributes(
  * themselves, so a component that renders on both server and client emits the same markup.
  * Without an identity the marker is `{ "references": {} }`: the container still bounds its
  * references, and the client binds them through the plan wrapper element itself.
+ *
+ * `records` is for output the browser never renders again (a React Server Component): the
+ * browser may receive only that HTML, so the blob carries the whole `{ identity?, references }`.
  */
 export function planWrapperAttributes(
   attribution: PlanAttribution | undefined,
-  tracking: ExperienceTrackingOptions
+  tracking: ExperienceTrackingOptions,
+  records = false
 ): Record<string, unknown> {
   return {
     ...resolveExperienceTrackingAttributes({
-      references: {},
+      references: records ? (attribution?.references ?? {}) : {},
       ...(attribution?.identity === undefined ? {} : { identity: attribution.identity }),
       ...(attribution?.experience === undefined ? {} : { experience: attribution.experience }),
     }),
@@ -148,8 +152,9 @@ export function planTrackingAttributes(
   plan: PortableRenderPlan,
   instrumented: boolean,
   planWrapped: boolean,
-  tracking: ExperienceTrackingOptions
+  tracking: ExperienceTrackingOptions,
+  records = false
 ): ExperienceTrackingAttributes {
   if (!instrumented || planWrapped) return {};
-  return planWrapperAttributes(plan.attribution, tracking) as ExperienceTrackingAttributes;
+  return planWrapperAttributes(plan.attribution, tracking, records) as ExperienceTrackingAttributes;
 }

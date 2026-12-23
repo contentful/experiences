@@ -740,7 +740,11 @@ leaves the markup unchanged. The client renderer writes the runtime reference
 store once per render root, registering each wrapper element and releasing it on
 unmount; the server renderer never writes it. The plan wrapper carries an
 identity-only `data-ctfl-attribution` marker (`{}` when the plan has no identity),
-never the records.
+never the records, so a client render that hydrates server markup matches it byte for byte.
+Set `embedRecords` on `ServerExperienceRenderer` for output the browser never re-renders
+(a React Server Component page): the marker, and `trackingAttributes` under
+`wrapper={false}`, then carry `{ identity?, references }`. Leave it off when the hand-off
+(`handoff.plan`) already gives the browser the records. `@contentful/experiences-nextjs` sets it.
 
 Ordinary single-root components forward HTML attributes and refs, using React
 `forwardRef` for React 18 compatibility. They need no SDK-specific root prop.
