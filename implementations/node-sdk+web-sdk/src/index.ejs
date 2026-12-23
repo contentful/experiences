@@ -1,8 +1,10 @@
-<% function card(node, identity, automatic, slotName) {
-  const p = node && referenceNode(node, identity, !automatic);
+<% // The plan being rendered; node roots are keys into its references.
+let references = {};
+function card(node, identity, automatic, slotName) {
+  const p = node && referenceNode(node, identity, !automatic, references);
   const attributes = {
     ...p?.attributes,
-    ...(node && automatic ? getTrackingAttributes(node.attribution) : {}),
+    ...(node && automatic ? resolveExperienceTrackingAttributes(node.attribution) : {}),
   };
   if (automatic && p?.clickable) attributes[TRACKING_CLICKABLE_ATTRIBUTE] = 'true';
 %>
@@ -31,7 +33,8 @@ function nodes(list, identity, automatic, slotName) {
   list.forEach((node, index) => card(node, `${identity}-${index}`, automatic, slotName));
 }
 function experience(plan, experienceId, section) {
-  const attributes = plan && section === 'auto' ? getTrackingAttributes(plan.attribution) : {};
+  references = plan?.attribution?.references ?? {};
+  const attributes = plan && section === 'auto' ? resolveExperienceTrackingAttributes(plan.attribution) : {};
   const issues = plan?.deliveryDiagnostics?.length ?? 0;
 %>
   <section class="entry-grid" <% if (plan) { %>data-experience-id="<%= experienceId %>" data-testid="<%= section %>-experience-<%= experienceId %>"<% } %>

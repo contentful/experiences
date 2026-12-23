@@ -7,6 +7,7 @@ import {
 } from '@contentful/experiences-nextjs/app-router/client';
 import { bindPagesRouterExperiences } from '@contentful/experiences-nextjs/pages-router';
 import { browserRegistry } from './browser-registry';
+import { clickableFragments } from './clickable-fragments';
 
 const preview =
   process.env.NEXT_PUBLIC_LIVE_PREVIEW_ENABLED === 'true'
@@ -22,6 +23,7 @@ export const { ExperiencesRoot, Experience } = bindPagesRouterExperiences({
   preview,
 }).request;
 export const singleExperienceFallbacks = {
+  scope: clickableFragments,
   loadingFallback: (
     <p className="placeholder-card" role="status">
       Loading Experience…

@@ -74,7 +74,12 @@ export const loadServerPage = cache(async () => {
       : await binding.request.loadExperience();
   const serialized = serializeRequestResult(result);
   const browserResult = { ...serialized };
-  if (serverOnly) delete browserResult.plan;
+  if (serverOnly) {
+    // The browser reads the plan from the hand-off, or from the sibling when there is none.
+    delete browserResult.plan;
+    if (browserResult.handoff)
+      browserResult.handoff = { ...browserResult.handoff, plan: undefined };
+  }
   return {
     result,
     browserResult,

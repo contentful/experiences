@@ -1,12 +1,9 @@
-import {
-  ServerExperienceRenderer,
-  type PortableRenderNode,
-  type PortableRenderPlan,
-} from '@contentful/experiences-nextjs/server';
+import { ServerExperienceRenderer } from '@contentful/experiences-nextjs/server';
 import { experienceConfig } from './ExperienceContent';
 import { ExperiencePresentation } from './ExperiencePresentation';
 import type { ServerContent } from '../server-reference';
 import { ManualViewTracking } from './BrowserRoot';
+import { clickableFragments } from './clickable-fragments';
 
 export function ServerPresentations({
   all,
@@ -64,32 +61,14 @@ export function ServerPresentations({
   );
 }
 
-// Match the browser registry's fragment-root click policy without changing the
-// shared server registry or the source plan reused by repeated presentations.
-function presentationPlan(plan: PortableRenderPlan): PortableRenderPlan {
-  function nodeWithClickability(node: PortableRenderNode): PortableRenderNode {
-    return {
-      ...node,
-      props: node.attribution?.roots.some((scope) => scope.entityKind === 'ExperienceFragment')
-        ? {
-            ...node.props,
-            content: { ...node.props.content, 'data-ctfl-clickable': true },
-          }
-        : node.props,
-      slots: Object.fromEntries(
-        Object.entries(node.slots).map(([name, nodes]) => [name, nodes.map(nodeWithClickability)])
-      ),
-    };
-  }
-  return { ...plan, nodes: plan.nodes.map(nodeWithClickability) };
-}
-
 function ServerPresentation(props: ServerContent & { repeated?: boolean; manual?: boolean }) {
   return (
     <ExperiencePresentation {...props}>
       {props.plan && (
         <ServerExperienceRenderer
-          experience={presentationPlan(props.plan)}
+          experience={props.plan}
+          embedRecords
+          scope={clickableFragments}
           config={experienceConfig}
           trackViews={props.manual ? false : undefined}
           trackHovers={props.manual ? false : undefined}

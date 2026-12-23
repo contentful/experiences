@@ -3,11 +3,12 @@ import {
   ContentfulExperiences,
   getPreviewSessionBinding,
   NotFoundError,
+  projectHandoffPlan,
   type PortableRenderPlan,
   type ExperiencesHandoff,
 } from '@contentful/experiences-node';
 import {
-  getTrackingAttributes,
+  resolveExperienceTrackingAttributes,
   TRACKING_CLICKABLE_ATTRIBUTE,
 } from '@contentful/experiences-web/tracking-attributes';
 import { documentToHtmlString } from '@contentful/rich-text-html-renderer';
@@ -41,7 +42,7 @@ app.set('view engine', 'ejs');
 app.set('views', import.meta.dirname);
 app.locals.documentToHtmlString = documentToHtmlString;
 app.locals.referenceNode = referenceNode;
-app.locals.getTrackingAttributes = getTrackingAttributes;
+app.locals.resolveExperienceTrackingAttributes = resolveExperienceTrackingAttributes;
 app.locals.TRACKING_CLICKABLE_ATTRIBUTE = TRACKING_CLICKABLE_ATTRIBUTE;
 app.use((request, response, next) => {
   response.set({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -142,12 +143,11 @@ for (const [path, route] of Object.entries(routes)) {
       }
       const initialPlans = request.isPreview
         ? Object.fromEntries(
+            // The browser projection, plus diagnostic counts without upstream strings.
             [...plans].map(([id, plan]) => [
               id,
               {
-                ...plan,
-                // Keep diagnostic counts without visitor profiles or upstream strings.
-                personalization: undefined,
+                ...projectHandoffPlan(plan),
                 deliveryDiagnostics: plan.deliveryDiagnostics?.map(() => ({})),
                 diagnostics: plan.diagnostics.map(() => ({})),
               },
