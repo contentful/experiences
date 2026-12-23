@@ -1,22 +1,11 @@
 import { ContentfulViewDelivery } from '@contentful/experience-delivery';
 import { createDebugLogger } from '@contentful/experiences-sdk-core';
-import {
-  assertDestinationEnvironment,
-  destinationApi,
-  destinationPreviewHint,
-  resolveDeliveryClient,
-  type ClientOptions,
-} from './client-resolution.js';
+import { resolveDeliveryClient, type ClientOptions } from './client-resolution.js';
 import { ExperienceFetchError } from './errors.js';
 
 export type FetchDestinationSitemapOptions = {
   spaceId: string;
   destinationId: string;
-  /**
-   * Environment to read. Defaults to `master`. Only valid with inline
-   * credentials and `preview: true`; throws with `{ client }` or without `preview`.
-   */
-  environmentId?: string;
 };
 
 export type FetchDestinationSitemapPaginationOptions = {
@@ -54,22 +43,16 @@ export async function fetchDestinationSitemap(
   clientOptions: ClientOptions,
   paginationOptions: FetchDestinationSitemapPaginationOptions = {}
 ): Promise<DestinationSitemapResult> {
-  const { spaceId, destinationId, environmentId } = destinationOptions;
+  const { spaceId, destinationId } = destinationOptions;
   const log = createDebugLogger(false, 'client');
 
-  assertDestinationEnvironment(clientOptions, environmentId, 'fetchDestinationSitemap');
-  const client = resolveDeliveryClient(
-    clientOptions,
-    { spaceId, environmentId },
-    log,
-    'fetchDestinationSitemap'
-  );
+  const client = resolveDeliveryClient(clientOptions, { spaceId }, log);
 
   const { limit, pageNext, pagePrev } = paginationOptions;
 
   let response: ContentfulViewDelivery.DestinationSitemap;
   try {
-    response = await destinationApi(client, clientOptions.preview).sitemap(destinationId, {
+    response = await client.destination.sitemap(destinationId, {
       limit,
       pageNext,
       pagePrev,
@@ -82,7 +65,7 @@ export async function fetchDestinationSitemap(
     throw new ExperienceFetchError(
       `Failed to fetch sitemap for Destination "${destinationId}" (space "${spaceId}"): ` +
         `${reason}. Check network connectivity, the access token, and that the space/` +
-        `destination ids are correct.${destinationPreviewHint(clientOptions.preview)}`,
+        `destination ids are correct.`,
       { spaceId, experienceId: destinationId, cause: err }
     );
   }

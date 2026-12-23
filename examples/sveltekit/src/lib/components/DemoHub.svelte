@@ -54,8 +54,8 @@
   </ul>
   <p style="color: #4b5563;">
     Options: <code>?personalization=true</code>, <code>?debug=true</code>,
-    <code>?locale=de-DE</code> (passed through to resolver metadata). The Destination routes read
-    published content; preview is on the by-id route.
+    <code>?locale=de-DE</code> (passed through to resolver metadata). Destinations do not support
+    preview.
   </p>
 
   <h2>By Experience id</h2>
@@ -71,9 +71,6 @@
   <ul style="color: #4b5563;">
     <li>
       <code>?personalization=true</code>, <code>?debug=true</code>, <code>?locale=de-DE</code>
-    </li>
-    <li>
-      <code>?preview=true</code>: read from the Preview API (needs <code>CPA_TOKEN</code>)
     </li>
     <li>
       <code>?preview_session_id=&lt;id&gt;</code>: live preview. The Contentful app supplies the id

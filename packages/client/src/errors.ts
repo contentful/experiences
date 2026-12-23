@@ -1,3 +1,28 @@
+import { ContentfulViewDelivery } from '@contentful/experience-delivery';
+
+/** Recognizes Delivery not-found errors, including errors from another SDK copy. */
+export function isNotFoundError(error: unknown): boolean {
+  return (
+    error instanceof ContentfulViewDelivery.NotFoundError ||
+    (typeof error === 'object' &&
+      error !== null &&
+      'statusCode' in error &&
+      error.statusCode === 404)
+  );
+}
+
+/** Recognizes Preview acquisition failures without depending on the optional Preview package. */
+export function isPreviewSessionFetchError(error: unknown): error is Error {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'name' in error &&
+    error.name === 'PreviewSessionFetchError' &&
+    'message' in error &&
+    typeof error.message === 'string'
+  );
+}
+
 /**
  * Thrown by `fetchExperience` for a fetch failure that is not "experience not
  * found" — network failure, an invalid/expired token, a 5xx from the
@@ -12,8 +37,8 @@
  * distinguishable-404 contract.
  *
  * `environmentId` is `undefined` for the destination-shaped `fetchExperience`
- * branches — the error does not report a destination's `environmentId` (the
- * unscoped endpoints have no environment segment), unlike the by-id path.
+ * branches — the destinations delivery endpoints are space-scoped only, with
+ * no environment segment, unlike the by-id path.
  */
 export class ExperienceFetchError extends Error {
   readonly spaceId: string;
@@ -34,30 +59,5 @@ export class ExperienceFetchError extends Error {
     this.spaceId = options.spaceId;
     this.environmentId = options.environmentId;
     this.experienceId = options.experienceId;
-  }
-}
-
-/**
- * @deprecated Never thrown. Destination fetches now support `preview: true` (they call
- * `client.destination.preview.*`), so the guard that threw this error is gone. The class stays
- * exported for one release so existing imports and `instanceof` checks keep compiling; it will
- * be removed in the next release.
- */
-export class DestinationPreviewNotSupportedError extends Error {
-  readonly spaceId: string;
-  readonly destinationId: string;
-  readonly nodeId: string | undefined;
-  readonly path: string | undefined;
-
-  constructor(
-    message: string,
-    options: { spaceId: string; destinationId: string; nodeId?: string; path?: string }
-  ) {
-    super(message);
-    this.name = 'DestinationPreviewNotSupportedError';
-    this.spaceId = options.spaceId;
-    this.destinationId = options.destinationId;
-    this.nodeId = options.nodeId;
-    this.path = options.path;
   }
 }

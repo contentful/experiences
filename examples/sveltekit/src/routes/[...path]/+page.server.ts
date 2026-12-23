@@ -48,10 +48,8 @@ export const load: PageServerLoad = async ({ params, url, request }) => {
     : undefined;
 
   // The URL path is the Destination path. A Destination resolves to either an
-  // Experience or a redirect the app must follow. No `previewToken` or
-  // `preview` flag is passed, so this reads published content; this example
-  // wires preview on the /experiences/[id] route (Destinations also accept
-  // `preview: true` with a `previewToken`).
+  // Experience or a redirect the app must follow. Use the /experiences/[id]
+  // route for Preview Sessions.
   try {
     const result = await fetchExperience(
       { spaceId, destinationId, path, personalization },
