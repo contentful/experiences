@@ -6,8 +6,9 @@ import type { ReactNode } from 'react';
 
 import type { ExperienceContext, PortableRenderPlan } from '@contentful/experiences-sdk-core';
 
-import { ExperienceBoundary, type ExperienceBoundaryOptions } from './experience-boundary.js';
-import type { ExperienceRootProps } from '../tracking/root-binding-types.js';
+import { ExperienceBoundary } from './experience-boundary.js';
+import { isInstrumentationEnabled, type InstrumentationSource } from './instrumentation.js';
+import type { ReferenceWrapperOptionsProps } from '../tracking/reference-wrapper-types.js';
 
 import { ComponentError } from '../diagnostics/component-error.js';
 import { DebugExperience } from '../diagnostics/debug-experience.js';
@@ -21,12 +22,12 @@ const DEFAULT_CONTEXT: ExperienceContext = {
   metadata: {},
 };
 
-export interface ServerExperienceRendererProps extends Omit<
-  ExperienceBoundaryOptions,
-  'rootProps'
-> {
-  /** DOM refs belong to the client rendering path. */
-  rootProps?: Omit<ExperienceRootProps, 'ref'>;
+export interface ServerExperienceRendererProps extends ReferenceWrapperOptionsProps {
+  /**
+   * The runtime, for its `config.disableInstrumentation`. A Server Component has no runtime context,
+   * so the instrumentation switch reaches it here. Omit it to render wrappers.
+   */
+  experiences?: InstrumentationSource;
   experience: PortableRenderPlan | null | undefined;
   config: Config;
   /** Shallow-merges over the plan's `metadata`. Only needed to override it. */
@@ -49,8 +50,10 @@ export function ServerExperienceRenderer({
   config,
   metadata,
   debug,
-  as,
-  rootProps,
+  experiences,
+  wrapper,
+  scope,
+  component,
   clickable,
   trackClicks,
   trackHovers,
@@ -59,6 +62,8 @@ export function ServerExperienceRenderer({
   renderError = ComponentError,
 }: ServerExperienceRendererProps): ReactNode {
   if (!experience) return null;
+  // The only other place the instrumentation switch is read. The server never writes the store.
+  const instrumented = isInstrumentationEnabled(experiences);
 
   // `??`, not `||`, so an explicit `debug={false}` overrides a debug-on plan.
   const resolvedDebug = debug ?? experience.debug;
@@ -96,10 +101,13 @@ export function ServerExperienceRenderer({
       renderUnknown={renderUnknown}
       renderError={renderError}
       onDiagnostic={onDiagnostic}
-      clickable={clickable}
-      trackClicks={trackClicks}
-      trackHovers={trackHovers}
-      trackViews={trackViews}
+      wrapping={{
+        enabled: instrumented,
+        attribution: experience.attribution,
+        scope,
+        component,
+        tracking: { clickable, trackClicks, trackHovers, trackViews },
+      }}
     />
   );
 
@@ -109,7 +117,12 @@ export function ServerExperienceRenderer({
   // any descendant had a chance to push into it, and always see it empty.
   return (
     <ExperienceProvider value={renderContext}>
-      <ExperienceBoundary experience={experience} as={as} rootProps={rootProps}>
+      <ExperienceBoundary
+        experience={experience}
+        wrapper={wrapper}
+        tracking={{ clickable, trackClicks, trackHovers, trackViews }}
+        enabled={instrumented}
+      >
         {tree}
         {resolvedDebug ? (
           <DebugExperience experience={experience} errors={renderDiagnostics} />

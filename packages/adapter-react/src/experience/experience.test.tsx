@@ -58,14 +58,20 @@ describe('Experience', () => {
   it('keeps presentation props and notifications out of the SDK request', async () => {
     const onExperienceResolved = vi.fn();
     await render({
-      as: 'section',
-      rootProps: { id: 'presentation' },
+      wrapper: { as: 'section', id: 'presentation' },
       trackViews: false,
       loadingFallback: 'Loading',
       onExperienceResolved,
     });
     const request = source.fetchExperience.mock.calls[0]![0];
-    for (const key of ['as', 'rootProps', 'trackViews', 'loadingFallback', 'onExperienceResolved'])
+    for (const key of [
+      'wrapper',
+      'scope',
+      'component',
+      'trackViews',
+      'loadingFallback',
+      'onExperienceResolved',
+    ])
       expect(request).not.toHaveProperty(key);
     expect(root.container.querySelector('section')?.id).toBe('presentation');
     expect(onExperienceResolved).toHaveBeenCalledTimes(1);
@@ -131,8 +137,7 @@ describe('Experience', () => {
       initialPlan: plan('seeded'),
       loadingFallback: <p>loading</p>,
       errorFallback,
-      as: 'section',
-      rootProps: { 'data-testid': 'managed' },
+      wrapper: { as: 'section', 'data-testid': 'managed' },
       trackViews: false,
       trackClicks: true,
       trackHovers: false,
@@ -141,10 +146,13 @@ describe('Experience', () => {
     });
     expect(root.container.querySelector('section')?.getAttribute('data-testid')).toBe('managed');
     const node = root.container.querySelector('h1')!;
-    expect(node.getAttribute('data-ctfl-track-views')).toBe('false');
-    expect(node.getAttribute('data-ctfl-track-clicks')).toBe('true');
-    expect(node.getAttribute('data-ctfl-track-hovers')).toBe('false');
-    expect(node.getAttribute('data-ctfl-clickable')).toBe('true');
+    // The tracking props stamp the plan wrapper, not each node.
+    const planWrapper = root.container.querySelector('section')!;
+    expect(planWrapper.getAttribute('data-ctfl-track-views')).toBe('false');
+    expect(planWrapper.getAttribute('data-ctfl-track-clicks')).toBe('true');
+    expect(planWrapper.getAttribute('data-ctfl-track-hovers')).toBe('false');
+    expect(planWrapper.getAttribute('data-ctfl-clickable')).toBe('true');
+    expect(node.hasAttribute('data-ctfl-track-views')).toBe(false);
     expect(onNodeRoot).toHaveBeenCalledWith(expect.objectContaining({ element: node }));
     await act(async () =>
       source.bindings.at(-1)!.listener({ error: new Error('preview disconnected') })
@@ -395,8 +403,7 @@ describe('Experience', () => {
           <Experience
             experience={supplied}
             config={config}
-            as="section"
-            rootProps={{ id: 'supplied' }}
+            wrapper={{ as: 'section', id: 'supplied' }}
             trackViews={false}
             trackClicks={true}
             trackHovers={false}
@@ -409,10 +416,13 @@ describe('Experience', () => {
     );
     expect(root.container.querySelector('section')?.id).toBe('supplied');
     const node = root.container.querySelector('h1')!;
-    expect(node.getAttribute('data-ctfl-track-views')).toBe('false');
-    expect(node.getAttribute('data-ctfl-track-clicks')).toBe('true');
-    expect(node.getAttribute('data-ctfl-track-hovers')).toBe('false');
-    expect(node.getAttribute('data-ctfl-clickable')).toBe('true');
+    // The tracking props stamp the plan wrapper, not each node.
+    const planWrapper = root.container.querySelector('section')!;
+    expect(planWrapper.getAttribute('data-ctfl-track-views')).toBe('false');
+    expect(planWrapper.getAttribute('data-ctfl-track-clicks')).toBe('true');
+    expect(planWrapper.getAttribute('data-ctfl-track-hovers')).toBe('false');
+    expect(planWrapper.getAttribute('data-ctfl-clickable')).toBe('true');
+    expect(node.hasAttribute('data-ctfl-track-views')).toBe(false);
     expect(onNodeRoot).toHaveBeenCalledWith(expect.objectContaining({ element: node }));
     expect(resolved).toHaveBeenCalledTimes(1);
     await act(async () => resolved.mock.calls[0]![0].refresh());
@@ -521,11 +531,9 @@ describe('Experience', () => {
     }
     const statefulConfig = { components: { hero: Stateful } };
     const seed = plan('same plan');
-    const rootRef = vi.fn();
     const nodeCleanup = vi.fn();
     const onNodeRoot = vi.fn(() => nodeCleanup);
     const onExperienceResolved = vi.fn();
-    const rootProps = { ref: rootRef };
     const content = (managed: boolean) => (
       <RuntimeContext.Provider
         value={{ sdk: source.sdk, error: undefined, isLive: true, isContentReady: true }}
@@ -535,7 +543,6 @@ describe('Experience', () => {
             experienceId="home"
             config={statefulConfig}
             initialPlan={seed}
-            rootProps={rootProps}
             onNodeRoot={onNodeRoot}
             onExperienceResolved={onExperienceResolved}
           />
@@ -543,7 +550,6 @@ describe('Experience', () => {
           <Experience
             experience={seed}
             config={statefulConfig}
-            rootProps={rootProps}
             onNodeRoot={onNodeRoot}
             onExperienceResolved={onExperienceResolved}
           />
@@ -552,6 +558,7 @@ describe('Experience', () => {
     );
     await act(async () => root.render(content(false)));
     const suppliedNode = root.container.querySelector('button')!;
+    const planWrapper = root.container.querySelector('[data-ctfl-attribution]')!;
     act(() => suppliedNode.click());
     expect(suppliedNode.textContent).toBe('1');
     await act(async () => root.render(content(true)));
@@ -564,7 +571,7 @@ describe('Experience', () => {
     expect(binding.unsubscribe).toHaveBeenCalledTimes(1);
     expect(mounted).toHaveBeenCalledTimes(1);
     expect(disposed).not.toHaveBeenCalled();
-    expect(rootRef).toHaveBeenCalledTimes(1);
+    expect(root.container.querySelector('[data-ctfl-attribution]')).toBe(planWrapper);
     expect(nodeCleanup).not.toHaveBeenCalled();
     expect(source.preview.listeners.size).toBe(0);
     expect(source.fetchExperience).not.toHaveBeenCalled();
@@ -575,7 +582,7 @@ describe('Experience', () => {
     expect(source.fetchExperience).not.toHaveBeenCalled();
     await act(async () => root.cleanup());
     expect(disposed).toHaveBeenCalledTimes(1);
-    expect(rootRef.mock.calls.filter(([element]) => element === null)).toHaveLength(1);
+    expect(root.container.querySelector('[data-ctfl-attribution]')).toBeNull();
     expect(nodeCleanup).toHaveBeenCalledTimes(1);
   });
 });

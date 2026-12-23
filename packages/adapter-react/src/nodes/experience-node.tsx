@@ -5,7 +5,6 @@
  */
 
 import { createElement, type ReactNode } from 'react';
-import { getNodeTrackingAttributes } from '../tracking/node-tracking-attributes.js';
 
 import { BoundNodeRoots } from '../tracking/bound-node-roots.js';
 import { ComponentError } from '../diagnostics/component-error.js';
@@ -18,10 +17,7 @@ import {
   ResolvedDesignProvider,
 } from '../rendering/context.js';
 import type { RenderError } from '../rendering/nodes-renderer.js';
-import type {
-  ExperienceTrackingOptions,
-  OnExperienceNodeRoot,
-} from '../tracking/root-binding-types.js';
+import type { OnExperienceNodeRoot } from '../tracking/root-binding-types.js';
 import type {
   NodeSnapshot,
   ResolvedComponentNode,
@@ -36,7 +32,7 @@ import {
 } from '../registry/types.js';
 
 /** Props of `ExperienceNode` and of the component `createExperienceNode` returns. */
-export interface BoundExperienceNodeProps extends ExperienceTrackingOptions {
+export interface BoundExperienceNodeProps {
   node: ResolvedComponentNode | ResolvedExperienceTemplateNode | NodeSnapshot;
   /** Publishes `useExperience()`. Needed outside an SDK renderer; context doesn't cross serialization boundaries. */
   experience?: RenderContext;
@@ -62,10 +58,6 @@ export function ExperienceNode({
   experience,
   renderError = ComponentError,
   slots,
-  clickable,
-  trackClicks,
-  trackHovers,
-  trackViews,
   onNodeRoot,
   ...slotProps
 }: ExperienceNodeProps): ReactNode {
@@ -77,7 +69,6 @@ export function ExperienceNode({
   const rootProp = registration.root?.prop ?? node.root?.prop;
   const snapshot = 'snapshot' in node ? node.snapshot : node;
   const props = { ...node.props, ...slotProps, ...slots };
-  delete props['data-ctfl-scopes'];
   const content =
     rootProp || onNodeRoot ? (
       <BoundNodeRoots
@@ -85,23 +76,13 @@ export function ExperienceNode({
         props={props}
         node={snapshot}
         rootProp={rootProp}
-        clickable={clickable}
-        trackClicks={trackClicks}
-        trackHovers={trackHovers}
-        trackViews={trackViews}
         onNodeRoot={onNodeRoot}
       />
     ) : (
       // Only serializable attributes cross the default Server→Client component boundary.
-      createElement(component, {
-        ...props,
-        ...getNodeTrackingAttributes(node.contentful.attribution, {
-          clickable,
-          trackClicks,
-          trackHovers,
-          trackViews,
-        }),
-      })
+      // References are carried by the node's wrapper, so the node renders as given.
+      // NT-4732: unwrapped nodes carry their references through `useExperienceNode()` carriers.
+      createElement(component, props)
     );
 
   const element = (

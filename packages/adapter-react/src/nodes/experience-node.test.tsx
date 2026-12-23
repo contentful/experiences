@@ -90,7 +90,7 @@ describe('ExperienceNode', () => {
     );
 
     expect(sdk).toBe(
-      `<div data-ctfl-attribution="{&quot;scopes&quot;:{}}" style="display:contents">${host}</div>`
+      `<div style="display:contents" data-ctfl-attribution="{&quot;references&quot;:{}}">${host}</div>`
     );
     expect(host).toBe('<article data-node="c1" data-slug="home" style="color:red">Hi</article>');
   });
@@ -225,8 +225,9 @@ describe('ExperienceNode providers and final props', () => {
     });
     renderToStaticMarkup(<ExperienceNode node={resolve(plan.nodes[0]!, cfg)} />);
 
-    const attribution = captured!.attribution as { scopes: Array<{ entityId: string }> };
-    expect(attribution.scopes.map((s) => s.entityId)).toEqual(['exp-a']);
+    const attribution = captured!.attribution as { keys: string[]; roots: string[] };
+    expect(attribution.keys).toHaveLength(2);
+    expect(attribution.roots).toHaveLength(1);
     // Exactly what the plan carries: the same value Svelte and Angular are held to.
     expect(attribution).toEqual(plan.nodes[0]!.attribution);
     // The provider value crosses the RSC boundary, so it must survive JSON.
@@ -289,11 +290,7 @@ describe('ExperienceNode providers and final props', () => {
       resolved: undefined,
       attribution: plan.nodes[0]!.attribution,
     });
-    expect(
-      (captured!.attribution as { scopes: Array<{ entityId: string }> }).scopes.map(
-        (s) => s.entityId
-      )
-    ).toEqual(['exp-a']);
+    expect((captured!.attribution as { keys: string[] }).keys.length).toBeGreaterThan(0);
     expect(received).toHaveProperty('cfBackground', '#111827');
   });
 });

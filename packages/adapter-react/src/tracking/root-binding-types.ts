@@ -1,10 +1,7 @@
 import type { HTMLAttributes, Ref } from 'react';
 
-import type {
-  NodeAttribution,
-  ScopeAttribution,
-  TrackingAttributes,
-} from '@contentful/experiences-sdk-core';
+import type { TrackingAttributes } from '@contentful/experiences-runtime';
+import type { NodeAttribution, ReferenceAttribution } from '@contentful/experiences-sdk-core';
 
 import type { NodeSnapshot } from '../nodes/resolve-node-props.js';
 
@@ -37,8 +34,8 @@ export interface ExperienceNodeRoot {
   element: HTMLElement;
   node: NodeSnapshot;
   attribution: NodeAttribution | undefined;
-  /** Innermost rooted scope, ready for the Web SDK's element registration data. */
-  data: ScopeAttribution | undefined;
+  /** The node's innermost reference record, ready for the Web SDK's element registration data. */
+  data: ReferenceAttribution | undefined;
 }
 
 export type OnExperienceNodeRoot = (root: ExperienceNodeRoot) => void | (() => void);

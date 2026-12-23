@@ -75,7 +75,7 @@ describe('resolveNodeProps', () => {
   });
 
   it('returns the component payload and design for the providers', () => {
-    const attribution: NodeAttribution = { scopes: [], roots: [], entryIds: ['entry-1'] };
+    const attribution: NodeAttribution = { roots: [], keys: [], slots: {} };
     const config: Config = { components: { card: Noop } };
     const node = planNode(
       'component',
@@ -177,7 +177,7 @@ describe('resolveNodeProps', () => {
     );
 
     expect(sdkMarkup).toBe(
-      `<div data-ctfl-attribution="{&quot;scopes&quot;:{}}" style="display:contents">${hostMarkup}</div>`
+      `<div style="display:contents" data-ctfl-attribution="{&quot;references&quot;:{}}">${hostMarkup}</div>`
     );
   });
 });

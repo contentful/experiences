@@ -5,12 +5,24 @@
 
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 
 import type { ExperienceContext, PortableRenderPlan } from '@contentful/experiences-sdk-core';
 
-import { ExperienceBoundary, type ExperienceBoundaryOptions } from './experience-boundary.js';
+import { renderClientPlanWrapper, renderClientWrapper } from './client-reference-wrapper.js';
+import { ExperienceBoundary, hasPlanWrapper } from './experience-boundary.js';
+import { isRuntimeInstrumented } from './instrumentation.js';
 import { NodeRootBoundaryContext } from '../tracking/bound-node-roots.js';
+import { ReferenceRoot, ReferenceRootContext } from '../tracking/reference-root.js';
+import type { ReferenceWrapperOptionsProps } from '../tracking/reference-wrapper-types.js';
 import type { OnExperienceNodeRoot } from '../tracking/root-binding-types.js';
 
 import { ComponentError } from '../diagnostics/component-error.js';
@@ -20,13 +32,14 @@ import { ExperienceProvider } from './context.js';
 import { MissingComponent } from '../diagnostics/missing-component.js';
 import { NodesRenderer, type RenderError, type RenderUnknown } from './nodes-renderer.js';
 import type { Config, RenderContext } from '../registry/types.js';
+import { RuntimeContext } from '../runtime/context.js';
 
 const DEFAULT_CONTEXT: ExperienceContext = {
   debug: false,
   metadata: {},
 };
 
-export interface ClientExperienceRendererProps extends ExperienceBoundaryOptions {
+export interface ClientExperienceRendererProps extends ReferenceWrapperOptionsProps {
   experience: PortableRenderPlan | null | undefined;
   config: Config;
   /** Shallow-merges over the plan's `metadata`. Only needed to override it. */
@@ -48,8 +61,9 @@ export function ClientExperienceRenderer({
   config,
   metadata,
   debug,
-  as,
-  rootProps,
+  wrapper,
+  scope,
+  component,
   clickable,
   trackClicks,
   trackHovers,
@@ -58,46 +72,50 @@ export function ClientExperienceRenderer({
   renderUnknown = MissingComponent,
   renderError = ComponentError,
 }: ClientExperienceRendererProps): ReactNode {
-  const boundary = useRef<HTMLElement | null>(null);
+  // The instrumentation switch is read here and in the server renderer, nowhere else. The provider
+  // carries it into the snapshot phase, so a snapshot runtime agrees with the live one.
+  const runtime = useContext(RuntimeContext);
+  const live = runtime?.isLive ? runtime.sdk : undefined;
+  const instrumented = isRuntimeInstrumented(runtime);
+  const references = live?.references;
+  const planReferences = experience?.attribution?.references;
+  // One render root per runtime and plan: its scope is created once and shared by every wrapper.
+  const root = useMemo(
+    () => new ReferenceRoot(references, planReferences),
+    [references, planReferences]
+  );
+  // The plan wrapper's element, for the `onNodeRoot` boundary check.
+  const boundary = useMemo(
+    () => ({
+      get current() {
+        return root.element;
+      },
+    }),
+    [root]
+  );
+  const planWrapped = hasPlanWrapper(instrumented, wrapper);
   const warnedBoundary = useRef(false);
-  const callerRef = rootProps?.ref;
-  const boundaryRef = useMemo(() => {
-    let cleanup: (() => void) | undefined;
-    let attached = false;
-    return (element: HTMLElement | null): void => {
-      boundary.current = element;
-      if (cleanup) {
-        const dispose = cleanup;
-        cleanup = undefined;
-        dispose();
-      } else if (attached && typeof callerRef === 'function') {
-        callerRef(null);
-      }
-      attached = element !== null;
-      if (typeof callerRef === 'function' && element !== null) {
-        const result = callerRef(element);
-        if (typeof result === 'function') cleanup = result;
-      } else if (callerRef && typeof callerRef !== 'function') {
-        (callerRef as { current: HTMLElement | null }).current = element;
-      }
-    };
-  }, [callerRef]);
+  useEffect(() => {
+    if (!experience || !instrumented) return;
+    return root.scope()?.setPlan(experience);
+  }, [root, experience, instrumented]);
   useEffect(() => {
     if (
       process.env.NODE_ENV === 'production' ||
       warnedBoundary.current ||
       !experience ||
       !onNodeRoot ||
-      boundary.current
+      !planWrapped ||
+      root.element
     ) {
       return;
     }
     warnedBoundary.current = true;
     console.warn(
-      '[@contentful/experiences-react] ClientExperienceRenderer could not attach its plan boundary ref. ' +
-        'Custom "as" components must forward the ref to their HTML root for "onNodeRoot" registration.'
+      '[@contentful/experiences-react] ClientExperienceRenderer could not attach its plan wrapper ref. ' +
+        'A custom "wrapper.as" component must forward the ref to its HTML root for "onNodeRoot" registration.'
     );
-  }, [as, experience, onNodeRoot]);
+  }, [experience, onNodeRoot, planWrapped, root]);
   const [renderDiagnostics, setRenderDiagnostics] = useState<Error[]>([]);
   // A `setState` updater rather than the SSR renderer's plain-array push: this
   // tree stays mounted and interactive, so a component that throws well after
@@ -144,13 +162,16 @@ export function ClientExperienceRenderer({
 
   return (
     <ExperienceProvider value={renderContext}>
-      <NodeRootBoundaryContext.Provider value={boundary}>
-        <ExperienceBoundary
-          experience={experience}
-          as={as}
-          rootProps={{ ...rootProps, ref: boundaryRef }}
-        >
-          {/*
+      <ReferenceRootContext.Provider value={root}>
+        <NodeRootBoundaryContext.Provider value={planWrapped ? boundary : undefined}>
+          <ExperienceBoundary
+            experience={experience}
+            wrapper={wrapper}
+            tracking={{ clickable, trackClicks, trackHovers, trackViews }}
+            enabled={instrumented}
+            renderPlanWrapper={renderClientPlanWrapper}
+          >
+            {/*
         Established here, not in `ServerExperienceRenderer`: this Provider
         (and the closure it carries) never crosses a Server→Client boundary
         because everything from `ClientExperienceRenderer` down is already
@@ -158,28 +179,33 @@ export function ClientExperienceRenderer({
         to report a render-time throw without receiving a callback prop —
         see component-error-boundary.tsx for why that specifically matters.
       */}
-          <DiagnosticReporterContext.Provider value={onDiagnostic}>
-            <NodesRenderer
-              nodes={experience.nodes}
-              config={config}
-              renderUnknown={renderUnknown}
-              renderError={renderError}
-              onDiagnostic={onDiagnostic}
-              clickable={clickable}
-              trackClicks={trackClicks}
-              trackHovers={trackHovers}
-              trackViews={trackViews}
-              onNodeRoot={onNodeRoot}
-            />
-          </DiagnosticReporterContext.Provider>
-          {resolvedDebug ? (
-            <DebugExperience
-              experience={experience}
-              errors={[...(experience.diagnostics ?? []), ...renderDiagnostics]}
-            />
-          ) : null}
-        </ExperienceBoundary>
-      </NodeRootBoundaryContext.Provider>
+            <DiagnosticReporterContext.Provider value={onDiagnostic}>
+              <NodesRenderer
+                nodes={experience.nodes}
+                config={config}
+                renderUnknown={renderUnknown}
+                renderError={renderError}
+                onDiagnostic={onDiagnostic}
+                onNodeRoot={onNodeRoot}
+                wrapping={{
+                  enabled: instrumented,
+                  attribution: experience.attribution,
+                  scope,
+                  component,
+                  tracking: { clickable, trackClicks, trackHovers, trackViews },
+                  renderWrapper: renderClientWrapper,
+                }}
+              />
+            </DiagnosticReporterContext.Provider>
+            {resolvedDebug ? (
+              <DebugExperience
+                experience={experience}
+                errors={[...(experience.diagnostics ?? []), ...renderDiagnostics]}
+              />
+            ) : null}
+          </ExperienceBoundary>
+        </NodeRootBoundaryContext.Provider>
+      </ReferenceRootContext.Provider>
     </ExperienceProvider>
   );
 }

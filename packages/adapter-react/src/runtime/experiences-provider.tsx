@@ -64,6 +64,12 @@ const useCommitEffect = typeof window === 'undefined' ? useEffect : useLayoutEff
 const toError = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
 
+function instrumentationSwitch(props: ActivationProps): boolean | undefined {
+  return 'sdk' in props
+    ? (props.sdk.config as { disableInstrumentation?: boolean } | undefined)?.disableInstrumentation
+    : props.disableInstrumentation;
+}
+
 function createTarget(props: ActivationProps): Target {
   const ownedConfig = 'sdk' in props ? undefined : props;
   const snapshot = createWebSnapshotRuntime(
@@ -81,6 +87,7 @@ function createTarget(props: ActivationProps): Target {
     snapshot,
     initial: {
       error: undefined,
+      disableInstrumentation: instrumentationSwitch(props),
       isContentReady: immediate,
       ...(immediate
         ? { sdk: props.sdk, isLive: true as const }
@@ -153,7 +160,13 @@ function ActivationProvider(props: ActivationProps) {
   );
 
   function publishLive(sdk: ContentfulExperiences, isContentReady: boolean, error?: Error) {
-    setState({ sdk, isLive: true, isContentReady, error });
+    setState({
+      sdk,
+      isLive: true,
+      isContentReady,
+      error,
+      disableInstrumentation: instrumentationSwitch(target.props),
+    });
   }
 
   useCommitEffect(() => {
@@ -189,6 +202,7 @@ function ActivationProvider(props: ActivationProps) {
         error: toError(error),
         isLive: false,
         isContentReady: true,
+        disableInstrumentation: instrumentationSwitch(target.props),
       });
     }
     return () => {
