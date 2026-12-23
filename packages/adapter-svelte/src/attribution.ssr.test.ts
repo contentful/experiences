@@ -39,7 +39,7 @@ describe('getContentfulComponent().attribution (server build)', () => {
       props: { experience: plan, config },
     });
 
-    expect(body).toContain('>exp-a</span>');
+    expect(body).toContain(`>${plan.nodes[0]!.attribution!.keys.join(',')}</span>`);
   });
 
   it('renders nothing for a plan without a source map', async () => {
@@ -49,7 +49,7 @@ describe('getContentfulComponent().attribution (server build)', () => {
       props: { experience: plan, config },
     });
 
-    expect(body).toMatch(/<span data-scopes=""[^>]*><\/span>/);
+    expect(body).toMatch(/<span data-keys=""[^>]*><\/span>/);
   });
 });
 
@@ -87,7 +87,7 @@ describe('getContentfulExperienceTemplate().attribution (server build)', () => {
       props: { experience: plan, config: templateConfig },
     });
 
-    expect(body).toContain('exp-a');
+    expect(body).toContain(plan.nodes[0]!.attribution!.keys.join(','));
   });
 });
 
@@ -109,7 +109,7 @@ describe('an unusable source map (server build)', () => {
         props: { experience: plan, config },
       });
 
-      expect(body).toMatch(/<span data-scopes=""[^>]*><\/span>/);
+      expect(body).toMatch(/<span data-keys=""[^>]*><\/span>/);
       expect(plan.diagnostics).toEqual([]);
     }
   );
