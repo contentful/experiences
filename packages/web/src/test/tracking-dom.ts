@@ -1,12 +1,21 @@
 import { vi } from 'vitest';
-import { getTrackingAttributes, TRACKING_SCOPES_ATTRIBUTE } from '../tracking-attributes.js';
+import {
+  ExperienceReferenceStore,
+  TRACKING_ATTRIBUTION_ATTRIBUTE,
+  TRACKING_REFS_ATTRIBUTE,
+} from '@contentful/experiences-runtime';
 import type { TrackingAttribution } from '../tracking/attribution.js';
 import { installIOPolyfill } from './dom.js';
 
-export const EXPERIENCE: TrackingAttribution = { entityId: 'landing', entityKind: 'Experience' };
+export const EXPERIENCE: TrackingAttribution = {
+  entityId: 'landing',
+  entityKind: 'Experience',
+  variantId: 'root-variant',
+};
 export const FRAGMENT: TrackingAttribution = {
   entityId: 'hero',
   entityKind: 'ExperienceFragment',
+  variantId: 'hero-variant',
   parentExperienceId: 'landing',
   parentVariantId: 'root-variant',
 };
@@ -16,30 +25,48 @@ export const ATTRIBUTIONS: Record<string, TrackingAttribution> = {
   'node-fragment': FRAGMENT,
 };
 
+/** The record core writes for an Experience or Fragment reference. */
+export const referenceRecord = (key: string, attribution: TrackingAttribution) => {
+  const { entityKind, ...rest } = attribution;
+  return { key, kind: entityKind, id: key, variantId: 'variant', ...rest };
+};
+
+/** A `data-ctfl-attribution` value: one record per key, plus any extra blob fields. */
+export const attributionBlob = (
+  attributions: Record<string, TrackingAttribution>,
+  extra: Record<string, unknown> = {}
+): string =>
+  JSON.stringify({
+    references: Object.fromEntries(
+      Object.entries(attributions).map(([key, attribution]) => [
+        key,
+        referenceRecord(key, attribution),
+      ])
+    ),
+    ...extra,
+  });
+
+/** Stamps a plan container with `attributions`. */
 export function setAttributions(
   element: Element,
   attributions: Record<string, TrackingAttribution>
 ): void {
-  const scopes = Object.fromEntries(
-    Object.entries(attributions).map(([key, attribution]) => [key, { key, ...attribution }])
-  );
-  for (const [name, value] of Object.entries(getTrackingAttributes({ scopes }))) {
-    element.setAttribute(name, value);
-  }
+  element.setAttribute(TRACKING_ATTRIBUTION_ATTRIBUTE, attributionBlob(attributions));
 }
 
 export function createEvents() {
   return {
+    references: new ExperienceReferenceStore(),
     trackView: vi.fn().mockResolvedValue(true),
     trackHover: vi.fn().mockResolvedValue(true),
     trackClick: vi.fn().mockResolvedValue(true),
   };
 }
 
-/** A stamped element. Defaults to a `<button>` so clicks on it count as interactive. */
+/** An element listing reference keys. Defaults to a `<button>` so clicks on it count as interactive. */
 export function stamped(nodeId: string, tag = 'button'): HTMLElement {
   const element = document.createElement(tag);
-  element.setAttribute(TRACKING_SCOPES_ATTRIBUTE, nodeId);
+  element.setAttribute(TRACKING_REFS_ATTRIBUTE, nodeId);
   return element;
 }
 

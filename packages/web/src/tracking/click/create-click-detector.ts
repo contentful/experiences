@@ -2,7 +2,7 @@ import type { ClickBuilderArgs } from '@contentful/experiences-runtime';
 
 import {
   TRACKING_CLICKABLE_ATTRIBUTE,
-  TRACKING_SCOPES_ATTRIBUTE,
+  TRACKING_REFS_ATTRIBUTE,
 } from '../../tracking-attributes.js';
 import {
   type InteractionDetector,
@@ -80,13 +80,17 @@ export function createClickDetector<TKey extends InteractionKey = string>(
     // roots
     let attribution: ReturnType<ResolveScopeAttribution<TKey>>;
     const admitted = trackedElements.get(trackedElement)!;
-    const automaticOrder = (trackedElement.getAttribute(TRACKING_SCOPES_ATTRIBUTE) ?? '').split(
+    const automaticOrder = (trackedElement.getAttribute(TRACKING_REFS_ATTRIBUTE) ?? '').split(
       /\s+/
     );
     const localKey = (key: TKey): string | undefined =>
       typeof key === 'object' ? key.localKey : typeof key === 'string' ? key : undefined;
+    // An element linked in memory (a ref, `register`) has no attribute, so no declared order.
+    const hasOrder = automaticOrder.some(Boolean);
     const keys = [...admitted]
-      .filter((key) => localKey(key) === undefined || automaticOrder.includes(localKey(key)!))
+      .filter(
+        (key) => !hasOrder || localKey(key) === undefined || automaticOrder.includes(localKey(key)!)
+      )
       .sort((left, right) =>
         localKey(left) !== undefined && localKey(right) !== undefined
           ? automaticOrder.indexOf(localKey(left)!) - automaticOrder.indexOf(localKey(right)!)

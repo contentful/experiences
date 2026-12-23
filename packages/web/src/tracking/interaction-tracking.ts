@@ -21,8 +21,8 @@ import type {
 
 import type { ContentfulExperiences } from '../sdk/contentful-experiences.js';
 import { isTrackedEntity, type TrackingAttribution } from './attribution.js';
-import { TRACKING_ATTRIBUTION_ATTRIBUTE } from './automatic-attribution.js';
-import { TRACKING_SCOPES_ATTRIBUTE } from '../tracking-attributes.js';
+import { createReferenceScanner } from './automatic-attribution.js';
+import { TRACKING_ATTRIBUTION_ATTRIBUTE, TRACKING_REFS_ATTRIBUTE } from '../tracking-attributes.js';
 import { createClickDetector } from './click/create-click-detector.js';
 import { createHoverDetector } from './hover/create-hover-detector.js';
 import { type InteractionDetector, type InteractionKey } from './interaction-detector.js';
@@ -35,13 +35,16 @@ import {
   type ElementTrackingEntry,
 } from './reconcile-tracked-element.js';
 
-const SELECTOR = `[${TRACKING_SCOPES_ATTRIBUTE}]`;
+const SELECTOR = `[${TRACKING_REFS_ATTRIBUTE}]`;
 
-type TrackingEvents = Pick<ContentfulExperiences, 'trackView' | 'trackHover' | 'trackClick'>;
+type TrackingEvents = Pick<
+  ContentfulExperiences,
+  'trackView' | 'trackHover' | 'trackClick' | 'references'
+>;
 
 /**
- * Starts automatic interaction tracking, sending events through `events`
- * (typically a `ContentfulExperiences` instance). A no-op outside a browser.
+ * Starts automatic interaction tracking, sending events through `events` and reading references
+ * from its store (typically a `ContentfulExperiences` instance). A no-op outside a browser.
  */
 export function createInteractionTracking(
   events: TrackingEvents,
@@ -65,8 +68,10 @@ export function createInteractionTracking(
     };
   }
 
+  const scanner = createReferenceScanner(events.references);
   let destroyed = false;
   let observing = false;
+  let scanning = false;
   interface ManagedDetector extends ElementTrackingEntry {
     method: TrackedMethod;
   }
@@ -116,11 +121,27 @@ export function createInteractionTracking(
       observed: new Map(),
     });
   }
+  /** One store notification per scan, and none of it aimed back at this scanner. */
+  const scan = (fn: () => void): void => {
+    const outer = scanning;
+    scanning = true;
+    try {
+      scanner.batch(fn);
+    } finally {
+      scanning = outer;
+    }
+  };
   const reconcileAll = (entry: ManagedDetector): void => {
     const candidates = new Set([...entry.observed.keys(), ...entry.overrides.keys()]);
     document.querySelectorAll(SELECTOR).forEach((element) => candidates.add(element));
-    for (const element of candidates)
-      reconcileTrackedElement(entry, element, resolveKeyAttribution);
+    // Elements linked in memory (a ref, `register`) carry no attribute for the selector to find.
+    for (const element of events.references.list()) {
+      if (element instanceof Element) candidates.add(element);
+    }
+    scan(() => {
+      for (const element of candidates)
+        reconcileTrackedElement(entry, element, resolveKeyAttribution, scanner);
+    });
   };
   const mutationObserver = new MutationObserver((records) => {
     const candidates = new Set<Element>();
@@ -153,9 +174,30 @@ export function createInteractionTracking(
       // every interaction's override map for every inserted or removed root.
       node.querySelectorAll(manualElements.size ? '*' : SELECTOR).forEach(collect);
     }
+    scan(() => {
+      for (const entry of managed.values()) {
+        for (const element of candidates)
+          reconcileTrackedElement(entry, element, resolveKeyAttribution, scanner);
+      }
+    });
+  });
+  // A plan can reach the store after its elements were scanned (the hand-off plan, a late
+  // `setPlan`). A change with no linked or unlinked element is a plan write: re-read everything.
+  // Otherwise only the elements that changed need reconciling, so registering them one at a time
+  // does not rescan the document each time. This listener ignores the scanner's own writes.
+  const unsubscribe = events.references.subscribe((change) => {
+    if (scanning || destroyed) return;
+    const touched = [...change.linked, ...change.unlinked].filter(
+      (element): element is Element => element instanceof Element
+    );
     for (const entry of managed.values()) {
-      for (const element of candidates)
-        reconcileTrackedElement(entry, element, resolveKeyAttribution);
+      if (!entry.running) continue;
+      if (touched.length === 0) reconcileAll(entry);
+      else
+        scan(() => {
+          for (const element of touched)
+            reconcileTrackedElement(entry, element, resolveKeyAttribution, scanner);
+        });
     }
   });
   const syncEntry = (entry: ManagedDetector, restart = false): void => {
@@ -180,7 +222,7 @@ export function createInteractionTracking(
         subtree: true,
         attributes: true,
         attributeFilter: [
-          TRACKING_SCOPES_ATTRIBUTE,
+          TRACKING_REFS_ATTRIBUTE,
           TRACKING_ATTRIBUTION_ATTRIBUTE,
           MANUAL_VIEWS_ATTRIBUTE,
           ...Object.values(INTERACTION_ATTRIBUTES),
@@ -205,6 +247,9 @@ export function createInteractionTracking(
     }
     if (!preserveOverrides) manualElements.clear();
     if (!preserveOverrides && !preservePending) manualData.clear();
+    // The observer is disconnected, so elements removed from here on are never reconciled and
+    // their links would outlive them. The next scan writes the live ones again.
+    scanner.dispose();
   };
   const tracking: EntryInteractionApi = {
     enable(type, startOptions) {
@@ -271,7 +316,9 @@ export function createInteractionTracking(
     },
     destroy() {
       destroyed = true;
+      unsubscribe();
       reset(false, true);
+      scanner.dispose();
     },
   };
 }
