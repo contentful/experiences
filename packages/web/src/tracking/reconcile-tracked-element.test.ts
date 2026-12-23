@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ExperienceReferenceStore } from '@contentful/experiences-runtime';
 import type { TrackingAttribution } from './attribution.js';
 import type { InteractionKey } from './interaction-detector.js';
 import type { EntryInteraction } from './types.js';
 import { reconcileTrackedElement, type ElementTrackingEntry } from './reconcile-tracked-element.js';
+import { createReferenceScanner } from './automatic-attribution.js';
+import { TRACKING_REFS_ATTRIBUTE } from '../tracking-attributes.js';
 import { ATTRIBUTIONS, FRAGMENT, setAttributions, stamped } from '../test/tracking-dom.js';
 
 function setup(type: EntryInteraction = 'views', auto = true) {
@@ -34,8 +37,9 @@ function setup(type: EntryInteraction = 'views', auto = true) {
       : typeof key === 'object'
         ? key.attribution
         : undefined;
-  const reconcile = () => reconcileTrackedElement(entry, element, resolve);
-  return { entry, element, boundary, detector, manual, reconcile };
+  const scanner = createReferenceScanner(new ExperienceReferenceStore());
+  const reconcile = () => reconcileTrackedElement(entry, element, resolve, scanner);
+  return { entry, element, boundary, detector, manual, reconcile, scanner };
 }
 
 afterEach(() => {
@@ -113,7 +117,7 @@ describe('reconcileTrackedElement policy', () => {
 
   it('leaves elements without resolvable attribution unobserved', () => {
     const { element, entry, detector, reconcile } = setup();
-    element.setAttribute('data-ctfl-scopes', 'missing');
+    element.setAttribute(TRACKING_REFS_ATTRIBUTE, 'missing');
     reconcile();
     expect(entry.observed.size).toBe(0);
     expect(detector.onElementAdded).not.toHaveBeenCalled();
@@ -172,7 +176,7 @@ describe('reconcileTrackedElement occurrence changes', () => {
     reconcile();
     const [page, fragment] = entry.observed.get(element)!.keys();
     detector.onElementAdded.mockClear();
-    element.setAttribute('data-ctfl-scopes', 'node-experience');
+    element.setAttribute(TRACKING_REFS_ATTRIBUTE, 'node-experience');
     reconcile();
     expect([...entry.observed.get(element)!.keys()]).toEqual([page]);
     expect(detector.onElementRemoved).toHaveBeenCalledExactlyOnceWith(element, fragment, {
@@ -181,27 +185,31 @@ describe('reconcileTrackedElement occurrence changes', () => {
     expect(detector.onElementAdded).not.toHaveBeenCalled();
   });
 
-  it('replaces all automatic occurrences when boundary metadata changes', () => {
+  it('replaces only the occurrences whose record changed when boundary metadata changes', () => {
     const { element, entry, detector, reconcile } = setup();
     reconcile();
-    const previous = [...entry.observed.get(element)!.keys()];
+    const [experience, fragment] = [...entry.observed.get(element)!.keys()];
     detector.onElementAdded.mockClear();
     setAttributions(document.body, {
       ...ATTRIBUTIONS,
       'node-fragment': { ...FRAGMENT, entityId: 'replacement' },
     });
     reconcile();
-    for (const key of previous)
-      expect(detector.onElementRemoved).toHaveBeenCalledWith(element, key, { finalize: true });
-    expect(detector.onElementAdded).toHaveBeenCalledTimes(2);
-    expect([...entry.observed.get(element)!.keys()]).not.toEqual(previous);
+    // The Experience record is unchanged, so its dwell is not restarted by a sibling's change.
+    expect(detector.onElementRemoved).toHaveBeenCalledExactlyOnceWith(element, fragment, {
+      finalize: true,
+    });
+    expect(detector.onElementAdded).toHaveBeenCalledOnce();
+    const next = [...entry.observed.get(element)!.keys()];
+    expect(next[0]).toBe(experience);
+    expect(next[1]).not.toBe(fragment);
   });
 
   it.each(['views', 'hovers'] as const)(
     'rekeys %s when only the root Experience variant changes',
     (type) => {
       const { entry, element, detector, reconcile } = setup(type);
-      element.setAttribute('data-ctfl-scopes', 'node-fragment');
+      element.setAttribute(TRACKING_REFS_ATTRIBUTE, 'node-fragment');
       const attribution = { ...FRAGMENT, variantId: 'own', parentVariantId: 'first' };
       setAttributions(document.body, { 'node-fragment': attribution });
       reconcile();
@@ -226,7 +234,7 @@ describe('reconcileTrackedElement occurrence changes', () => {
       'node-fragment': { ...FRAGMENT },
       'node-experience': { entityId: 'different', entityKind: 'Experience' },
     });
-    element.setAttribute('data-ctfl-scopes', 'other node-experience node-fragment ');
+    element.setAttribute(TRACKING_REFS_ATTRIBUTE, 'other node-experience node-fragment ');
     reconcile();
     expect(detector.onElementRemoved).not.toHaveBeenCalled();
     expect(detector.onElementAdded).not.toHaveBeenCalled();

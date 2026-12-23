@@ -2,7 +2,7 @@ import type { ClickBuilderArgs } from '@contentful/experiences-runtime';
 
 import {
   TRACKING_CLICKABLE_ATTRIBUTE,
-  TRACKING_SCOPES_ATTRIBUTE,
+  TRACKING_REFS_ATTRIBUTE,
 } from '../../tracking-attributes.js';
 import {
   type InteractionDetector,
@@ -80,7 +80,7 @@ export function createClickDetector<TKey extends InteractionKey = string>(
     // roots
     let attribution: ReturnType<ResolveScopeAttribution<TKey>>;
     const admitted = trackedElements.get(trackedElement)!;
-    const automaticOrder = (trackedElement.getAttribute(TRACKING_SCOPES_ATTRIBUTE) ?? '').split(
+    const automaticOrder = (trackedElement.getAttribute(TRACKING_REFS_ATTRIBUTE) ?? '').split(
       /\s+/
     );
     const localKey = (key: TKey): string | undefined =>

@@ -13,7 +13,8 @@ import {
 import { type Profile as EventProfile } from '@contentful/optimization-api-client/api-schemas';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ContentfulExperiences, type Config } from '../../sdk/contentful-experiences.js';
-import { getTrackingAttributes } from '../../tracking-attributes.js';
+import { TRACKING_REFS_ATTRIBUTE } from '../../tracking-attributes.js';
+import { attributionBlob } from '../tracking-dom.js';
 import { type TrackingAttribution } from '../../tracking/attribution.js';
 import type { Subscription } from '../../signals/Observable.js';
 import { clearIdentityCookies, seedConsent } from '../consent.js';
@@ -172,18 +173,12 @@ describe('Analytics queue lifecycle commands', () => {
         .mockResolvedValue(true);
       createRuntime();
       const hero = document.createElement('div');
-      for (const [name, value] of Object.entries(
-        getTrackingAttributes({ roots: [{ key: 'node:hero' }] })
-      )) {
-        hero.setAttribute(name, value);
-      }
+      hero.setAttribute(TRACKING_REFS_ATTRIBUTE, 'node:hero');
       document.body.append(hero);
       hero.setAttribute(
         'data-ctfl-attribution',
-        JSON.stringify({
-          scopes: {
-            'node:hero': { entityId: 'hero', entityKind: 'ExperienceFragment' },
-          },
+        attributionBlob({
+          'node:hero': { entityId: 'hero', entityKind: 'ExperienceFragment' },
         })
       );
       await vi.advanceTimersByTimeAsync(0);
@@ -386,12 +381,8 @@ describe('browser discovery ownership', () => {
 
   async function render(nodeId: string, tag = 'div'): Promise<HTMLElement> {
     const element = document.createElement(tag);
-    for (const [name, value] of Object.entries(
-      getTrackingAttributes({ roots: [{ key: nodeId }] })
-    )) {
-      element.setAttribute(name, value);
-    }
-    element.setAttribute('data-ctfl-attribution', JSON.stringify({ scopes: ATTRIBUTIONS }));
+    element.setAttribute(TRACKING_REFS_ATTRIBUTE, nodeId);
+    element.setAttribute('data-ctfl-attribution', attributionBlob(ATTRIBUTIONS));
     document.body.append(element);
     await Promise.resolve();
     if (vi.isFakeTimers()) await advance(0);
@@ -680,11 +671,11 @@ describe('browser discovery ownership', () => {
           if (stage === 'mutated') {
             page.setAttribute(
               'data-ctfl-attribution',
-              JSON.stringify({ scopes: ATTRIBUTIONS, revision: 1 })
+              attributionBlob(ATTRIBUTIONS, { revision: 1 })
             );
             hero.setAttribute(
               'data-ctfl-attribution',
-              JSON.stringify({ scopes: ATTRIBUTIONS, revision: 1 })
+              attributionBlob(ATTRIBUTIONS, { revision: 1 })
             );
             await advance(0);
           }

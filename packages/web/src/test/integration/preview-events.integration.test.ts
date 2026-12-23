@@ -8,7 +8,8 @@ import { ContentfulExperiences as NodeExperiences } from '../../../../node/src/c
 import { ContentfulExperiences as WebExperiences } from '../../sdk/contentful-experiences.js';
 import { clearIdentityCookies, seedConsent } from '../consent.js';
 import { installIOPolyfill, setDocumentVisibility } from '../dom.js';
-import { getTrackingAttributes } from '../../tracking-attributes.js';
+import { TRACKING_REFS_ATTRIBUTE } from '../../tracking-attributes.js';
+import { attributionBlob } from '../tracking-dom.js';
 
 const active = new Set<NodeExperiences | WebExperiences>();
 const cleanups: (() => void)[] = [];
@@ -237,12 +238,8 @@ describe('Session preview event isolation', () => {
     vi.stubGlobal('navigator', { ...window.navigator, onLine: true, sendBeacon: beacon });
     const sdk = web({ defaults: { profile: profileFixture('existing') } });
     const element = document.createElement('button');
-    for (const [key, value] of Object.entries(getTrackingAttributes({ roots: [{ key: 'hero' }] })))
-      element.setAttribute(key, value);
-    element.setAttribute(
-      'data-ctfl-attribution',
-      JSON.stringify({ scopes: { hero: interaction } })
-    );
+    element.setAttribute(TRACKING_REFS_ATTRIBUTE, 'hero');
+    element.setAttribute('data-ctfl-attribution', attributionBlob({ hero: interaction }));
     document.body.append(element);
     for (const type of ['views', 'clicks', 'hovers'] as const) {
       sdk.tracking.enable(type);
