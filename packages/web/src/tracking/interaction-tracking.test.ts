@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 
 import { createInteractionTracking } from './interaction-tracking.js';
 import { deferred, installIOPolyfill } from '../test/dom.js';
-import { TRACKING_SCOPES_ATTRIBUTE } from '../tracking-attributes.js';
+import { TRACKING_REFS_ATTRIBUTE } from '../tracking-attributes.js';
 
 import type { TrackingAttribution } from './attribution.js';
 
@@ -84,10 +84,10 @@ describe('createInteractionTracking', () => {
     const tracking = createInteractionTracking(events);
 
     click(element);
-    element.setAttribute(TRACKING_SCOPES_ATTRIBUTE, 'node-fragment');
+    element.setAttribute(TRACKING_REFS_ATTRIBUTE, 'node-fragment');
     await flushMutations();
     click(element);
-    element.removeAttribute(TRACKING_SCOPES_ATTRIBUTE);
+    element.removeAttribute(TRACKING_REFS_ATTRIBUTE);
     await flushMutations();
     click(element);
 
@@ -188,7 +188,7 @@ describe('createInteractionTracking', () => {
 
       io.getLast().trigger(element, true);
       await vi.advanceTimersByTimeAsync(1000);
-      element.setAttribute(TRACKING_SCOPES_ATTRIBUTE, 'node-b');
+      element.setAttribute(TRACKING_REFS_ATTRIBUTE, 'node-b');
       await vi.advanceTimersByTimeAsync(0);
       io.getLast().trigger(element, true);
       await vi.advanceTimersByTimeAsync(1000);
@@ -432,7 +432,7 @@ describe('createInteractionTracking — scope occurrences', () => {
   const HERO: TrackingAttribution = { entityId: 'hero', entityKind: 'ExperienceFragment' };
   const PAGE: TrackingAttribution = { entityId: 'landing', entityKind: 'Experience' };
 
-  /** An element listing several occurrence keys, as `data-ctfl-scopes` does. */
+  /** An element listing several occurrence keys, as `data-ctfl-refs` does. */
   const rooting = (keys: string, tag = 'div'): HTMLElement => stamped(keys, tag);
 
   async function setup(attributions: Record<string, TrackingAttribution>) {
@@ -572,7 +572,7 @@ describe('automatic attribution boundaries', () => {
     tracking.destroy();
   });
 
-  it('uses the nearest boundary and discovers valid replacement metadata', async () => {
+  it('uses the nearest boundary, keeps its last valid metadata through a malformed write, and discovers valid replacement metadata', async () => {
     const boundary = document.createElement('section');
     setAttributions(boundary, { 'node-fragment': { ...FRAGMENT, entityId: 'inner' } });
     const fragment = stamped('node-fragment');
@@ -581,6 +581,7 @@ describe('automatic attribution boundaries', () => {
     const events = createEvents();
     const tracking = createInteractionTracking(events);
     click(fragment);
+    // The store skips a malformed blob and keeps the container's last valid records.
     boundary.setAttribute('data-ctfl-attribution', '{');
     await flushMutations();
     click(fragment);
@@ -588,6 +589,7 @@ describe('automatic attribution boundaries', () => {
     await flushMutations();
     click(fragment);
     expect(events.trackClick.mock.calls.map(([args]) => args.entityId)).toEqual([
+      'inner',
       'inner',
       'replacement',
     ]);
@@ -839,8 +841,8 @@ describe('createInteractionTracking manual-view boundaries', () => {
   const HERO: TrackingAttribution = { entityId: 'hero', entityKind: 'ExperienceFragment' };
   const metadata = (
     element: Element,
-    scopes: Record<string, unknown> = { page: PAGE, hero: HERO }
-  ) => element.setAttribute('data-ctfl-attribution', JSON.stringify({ scopes }));
+    attributions: Record<string, TrackingAttribution> = { page: PAGE, hero: HERO }
+  ) => setAttributions(element, attributions);
   const root = (scopes = 'page hero') => stamped(scopes);
 
   const marker = () => {
@@ -958,7 +960,7 @@ describe('createInteractionTracking manual-view boundaries', () => {
     await vi.advanceTimersByTimeAsync(400);
     expect(events.trackView).toHaveBeenCalledOnce();
     tracking.destroy();
-    element.setAttribute('data-ctfl-scopes', 'page');
+    element.setAttribute(TRACKING_REFS_ATTRIBUTE, 'page');
     await vi.advanceTimersByTimeAsync(0);
     io.trigger(element, true);
     await vi.advanceTimersByTimeAsync(1200);

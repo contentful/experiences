@@ -1,5 +1,5 @@
 import type { TrackingAttribution } from './attribution.js';
-import { readAutomaticKeys, readManualViewKey } from './automatic-attribution.js';
+import type { ReferenceScanner } from './automatic-attribution.js';
 import { INTERACTION_ATTRIBUTES } from './interaction-controls.js';
 import {
   type InteractionDetector,
@@ -33,9 +33,12 @@ const entityKey = (attribution: TrackingAttribution): string =>
 export function reconcileTrackedElement(
   entry: ElementTrackingEntry,
   element: Element,
-  resolveKeyAttribution: ResolveScopeAttribution<InteractionKey>
+  resolveKeyAttribution: ResolveScopeAttribution<InteractionKey>,
+  scanner: ReferenceScanner
 ): void {
   if (!entry.running) return;
+  // A detached element keeps no link in the store; it is written again if it comes back.
+  if (!element.isConnected) scanner.forget(element);
   const next = new Map<InteractionKey, string>();
   const override = entry.overrides.get(element);
   const manualViews =
@@ -55,9 +58,9 @@ export function reconcileTrackedElement(
     let keys: InteractionKey[];
     if (manual) keys = [override.key];
     else if (manualViews) {
-      const selected = readManualViewKey(element);
+      const selected = scanner.readManualViewKey(element);
       keys = selected ? [selected] : [];
-    } else keys = readAutomaticKeys(element);
+    } else keys = scanner.readAutomaticKeys(element);
     for (const key of keys) {
       const attribution = resolveKeyAttribution(key);
       if (attribution) next.set(key, entityKey(attribution));
