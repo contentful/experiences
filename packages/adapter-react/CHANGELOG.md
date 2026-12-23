@@ -288,12 +288,12 @@
 
 ### 🚀 Features
 
-- ⚠️  **web:** [NT-4312] track by scope occurrence instead of node id ([#225](https://github.com/contentful/experiences/pull/225))
+- ⚠️ **web:** [NT-4312] track by scope occurrence instead of node id ([#225](https://github.com/contentful/experiences/pull/225))
 - [NT-4312] expose source-map attribution through the adapter context accessors ([#224](https://github.com/contentful/experiences/pull/224))
 
-### ⚠️  Breaking Changes
+### ⚠️ Breaking Changes
 
-- **web:** [NT-4312] track by scope occurrence instead of node id  ([#225](https://github.com/contentful/experiences/pull/225))
+- **web:** [NT-4312] track by scope occurrence instead of node id ([#225](https://github.com/contentful/experiences/pull/225))
   `data-ctfl-node-id` is replaced by `data-ctfl-scopes`, a
   space-separated list of scope occurrence keys, and `resolveAttribution` now
   takes a key rather than a node id. `getTrackingAttributes` takes a node's
@@ -361,135 +361,135 @@
 
 ### 🚀 Features
 
-- ⚠️  remove sdk viewport surface [SPA-5275] ([#220](https://github.com/contentful/experiences/pull/220))
+- ⚠️ remove sdk viewport surface [SPA-5275] ([#220](https://github.com/contentful/experiences/pull/220))
 
-### ⚠️  Breaking Changes
+### ⚠️ Breaking Changes
 
-- remove sdk viewport surface [SPA-5275]  ([#220](https://github.com/contentful/experiences/pull/220))
+- remove sdk viewport surface [SPA-5275] ([#220](https://github.com/contentful/experiences/pull/220))
   The SDK no longer exposes viewport definitions, viewport-aware design-value resolution, or active-viewport hooks. Use CSS media queries or application-owned matchMedia integration for responsive behavior. Delivered design property values are now flat and require no migration."
-  M	AGENTS.md
-  M	ARCHITECTURE.md
-  M	CONTRIBUTING.md
-  M	README.md
-  M	catalog-info.yaml
-  M	examples/angular/README.md
-  M	examples/angular/src/app/components/heading.component.ts
-  D	examples/angular/src/app/lib/detect-viewport.ts
-  M	examples/angular/src/app/lib/experience-config.ts
-  M	examples/angular/src/app/lib/experience-route-data.ts
-  M	examples/angular/src/app/pages/experience-page.component.ts
-  M	examples/angular/src/server.ts
-  M	examples/nextjs/README.md
-  M	examples/nextjs/app/[slug]/page.tsx
-  M	examples/nextjs/components/Heading.tsx
-  M	examples/nextjs/components/LivePreviewExperience.tsx
-  M	examples/nextjs/components/Section.tsx
-  D	examples/nextjs/lib/detect-viewport.ts
-  M	examples/nextjs/lib/experience-config.tsx
-  M	examples/scripts/bootstrap-example.ts
-  M	examples/scripts/fixture/experience.ts
-  M	examples/scripts/fixture/types.ts
-  M	examples/sveltekit/README.md
-  M	examples/sveltekit/src/lib/components/Heading.svelte
-  D	examples/sveltekit/src/lib/detect-viewport.ts
-  M	examples/sveltekit/src/lib/experience-config.ts
-  M	examples/sveltekit/src/routes/[slug]/+page.server.ts
-  M	examples/sveltekit/src/routes/[slug]/+page.svelte
-  M	examples/sveltekit/vite.config.ts
-  M	package-lock.json
-  M	packages/adapter-angular/README.md
-  M	packages/adapter-angular/src/client-experience-renderer.component.ts
-  M	packages/adapter-angular/src/context.ts
-  M	packages/adapter-angular/src/debug-experience.test.ts
-  M	packages/adapter-angular/src/debug-panel-coverage.ssr.test.ts
-  M	packages/adapter-angular/src/debug-panel-coverage.test.ts
-  M	packages/adapter-angular/src/dom-parity.test.ts
-  M	packages/adapter-angular/src/experience-defaults.ts
-  M	packages/adapter-angular/src/experience-scope.ts
-  M	packages/adapter-angular/src/index.ts
-  D	packages/adapter-angular/src/inject-active-viewport.ts
-  M	packages/adapter-angular/src/inject-design-values.ts
-  M	packages/adapter-angular/src/inject-experience-plan.ts
-  M	packages/adapter-angular/src/live-preview-experience.ssr.test.ts
-  M	packages/adapter-angular/src/live-preview-experience.test.ts
-  M	packages/adapter-angular/src/node-render-engine.test.ts
-  M	packages/adapter-angular/src/node-render-engine.ts
-  M	packages/adapter-angular/src/node-scopes.ts
-  M	packages/adapter-angular/src/nodes-renderer.ssr.test.ts
-  M	packages/adapter-angular/src/server-experience-renderer.component.ts
-  M	packages/adapter-angular/src/server-renderer.test.ts
-  M	packages/adapter-angular/src/test-fixtures/render-harness.ts
-  M	packages/adapter-angular/src/types.ts
-  M	packages/adapter-react/README.md
-  M	packages/adapter-react/src/client-renderer.tsx
-  M	packages/adapter-react/src/context.tsx
-  M	packages/adapter-react/src/debug-experience.test.tsx
-  M	packages/adapter-react/src/debug-experience.tsx
-  M	packages/adapter-react/src/debug-panel-coverage.test.tsx
-  M	packages/adapter-react/src/index.ts
-  M	packages/adapter-react/src/nodes-renderer.ssr.test.tsx
-  M	packages/adapter-react/src/nodes-renderer.test.tsx
-  M	packages/adapter-react/src/nodes-renderer.tsx
-  M	packages/adapter-react/src/server-renderer.test.tsx
-  M	packages/adapter-react/src/server-renderer.tsx
-  M	packages/adapter-react/src/types.ts
-  D	packages/adapter-react/src/use-active-viewport.ts
-  M	packages/adapter-react/src/use-design-values.tsx
-  M	packages/adapter-react/src/use-experience-plan.test.tsx
-  M	packages/adapter-react/src/use-experience-plan.ts
-  M	packages/adapter-react/src/use-live-preview-experience.test.tsx
-  M	packages/adapter-react/src/use-live-preview.test.tsx
-  M	packages/adapter-svelte/README.md
-  M	packages/adapter-svelte/src/ClientExperienceRenderer.svelte
-  M	packages/adapter-svelte/src/DebugExperience.svelte
-  M	packages/adapter-svelte/src/DebugExperience.test.ts
-  M	packages/adapter-svelte/src/NodeRenderer.svelte
-  M	packages/adapter-svelte/src/NodeRenderer.test.ts
-  M	packages/adapter-svelte/src/NodesRenderer.svelte
-  M	packages/adapter-svelte/src/ServerExperienceRenderer.svelte
-  M	packages/adapter-svelte/src/component-props.ts
-  M	packages/adapter-svelte/src/context.ts
-  M	packages/adapter-svelte/src/debug-panel-coverage.ssr.test.ts
-  M	packages/adapter-svelte/src/debug-panel-coverage.test.ts
-  M	packages/adapter-svelte/src/get-design-values.ts
-  M	packages/adapter-svelte/src/index.ts
-  M	packages/adapter-svelte/src/nodes-renderer.ssr.test.ts
-  M	packages/adapter-svelte/src/server-renderer.test.ts
-  M	packages/adapter-svelte/src/types.ts
-  D	packages/adapter-svelte/src/use-active-viewport.svelte.ts
-  M	packages/adapter-svelte/src/use-experience-plan.test.ts
-  M	packages/adapter-svelte/src/use-live-preview-experience.test.ts
-  M	packages/adapter-svelte/src/use-live-preview.test.ts
-  M	packages/client/src/contentful-experiences.test.ts
-  M	packages/client/src/contentful-experiences.ts
-  M	packages/client/src/fetch-experience.test.ts
-  M	packages/client/src/fetch-experience.ts
-  M	packages/core/README.md
-  A	packages/core/src/design-properties.test.ts
-  A	packages/core/src/design-properties.ts
-  M	packages/core/src/index.ts
-  M	packages/core/src/resolve-experience.test.ts
-  M	packages/core/src/resolve-experience.ts
-  M	packages/core/src/types.ts
-  D	packages/core/src/viewport.test.ts
-  D	packages/core/src/viewport.ts
-  M	packages/design/README.md
-  M	packages/design/package.json
-  M	packages/design/src/index.ts
-  D	packages/design/src/media-query-matchers.ts
-  D	packages/design/src/select-resolved-design.ts
-  D	packages/design/src/viewport.test.ts
-  D	packages/design/src/viewport.ts
-  M	packages/live-preview/README.md
-  M	packages/live-preview/src/experience-payload.ts
-  M	packages/live-preview/src/fetch-preview-session.test.ts
-  M	packages/live-preview/src/fetch-preview-session.ts
-  M	packages/live-preview/src/live-preview-client.test.ts
-  M	packages/node/README.md
-  M	packages/node/src/contentful-experiences.test.ts
-  M	packages/node/src/contentful-experiences.ts
-  M	packages/web/README.md
-  M	packages/web/src/contentful-experiences.test.ts
+  M AGENTS.md
+  M ARCHITECTURE.md
+  M CONTRIBUTING.md
+  M README.md
+  M catalog-info.yaml
+  M examples/angular/README.md
+  M examples/angular/src/app/components/heading.component.ts
+  D examples/angular/src/app/lib/detect-viewport.ts
+  M examples/angular/src/app/lib/experience-config.ts
+  M examples/angular/src/app/lib/experience-route-data.ts
+  M examples/angular/src/app/pages/experience-page.component.ts
+  M examples/angular/src/server.ts
+  M examples/nextjs/README.md
+  M examples/nextjs/app/[slug]/page.tsx
+  M examples/nextjs/components/Heading.tsx
+  M examples/nextjs/components/LivePreviewExperience.tsx
+  M examples/nextjs/components/Section.tsx
+  D examples/nextjs/lib/detect-viewport.ts
+  M examples/nextjs/lib/experience-config.tsx
+  M examples/scripts/bootstrap-example.ts
+  M examples/scripts/fixture/experience.ts
+  M examples/scripts/fixture/types.ts
+  M examples/sveltekit/README.md
+  M examples/sveltekit/src/lib/components/Heading.svelte
+  D examples/sveltekit/src/lib/detect-viewport.ts
+  M examples/sveltekit/src/lib/experience-config.ts
+  M examples/sveltekit/src/routes/[slug]/+page.server.ts
+  M examples/sveltekit/src/routes/[slug]/+page.svelte
+  M examples/sveltekit/vite.config.ts
+  M package-lock.json
+  M packages/adapter-angular/README.md
+  M packages/adapter-angular/src/client-experience-renderer.component.ts
+  M packages/adapter-angular/src/context.ts
+  M packages/adapter-angular/src/debug-experience.test.ts
+  M packages/adapter-angular/src/debug-panel-coverage.ssr.test.ts
+  M packages/adapter-angular/src/debug-panel-coverage.test.ts
+  M packages/adapter-angular/src/dom-parity.test.ts
+  M packages/adapter-angular/src/experience-defaults.ts
+  M packages/adapter-angular/src/experience-scope.ts
+  M packages/adapter-angular/src/index.ts
+  D packages/adapter-angular/src/inject-active-viewport.ts
+  M packages/adapter-angular/src/inject-design-values.ts
+  M packages/adapter-angular/src/inject-experience-plan.ts
+  M packages/adapter-angular/src/live-preview-experience.ssr.test.ts
+  M packages/adapter-angular/src/live-preview-experience.test.ts
+  M packages/adapter-angular/src/node-render-engine.test.ts
+  M packages/adapter-angular/src/node-render-engine.ts
+  M packages/adapter-angular/src/node-scopes.ts
+  M packages/adapter-angular/src/nodes-renderer.ssr.test.ts
+  M packages/adapter-angular/src/server-experience-renderer.component.ts
+  M packages/adapter-angular/src/server-renderer.test.ts
+  M packages/adapter-angular/src/test-fixtures/render-harness.ts
+  M packages/adapter-angular/src/types.ts
+  M packages/adapter-react/README.md
+  M packages/adapter-react/src/client-renderer.tsx
+  M packages/adapter-react/src/context.tsx
+  M packages/adapter-react/src/debug-experience.test.tsx
+  M packages/adapter-react/src/debug-experience.tsx
+  M packages/adapter-react/src/debug-panel-coverage.test.tsx
+  M packages/adapter-react/src/index.ts
+  M packages/adapter-react/src/nodes-renderer.ssr.test.tsx
+  M packages/adapter-react/src/nodes-renderer.test.tsx
+  M packages/adapter-react/src/nodes-renderer.tsx
+  M packages/adapter-react/src/server-renderer.test.tsx
+  M packages/adapter-react/src/server-renderer.tsx
+  M packages/adapter-react/src/types.ts
+  D packages/adapter-react/src/use-active-viewport.ts
+  M packages/adapter-react/src/use-design-values.tsx
+  M packages/adapter-react/src/use-experience-plan.test.tsx
+  M packages/adapter-react/src/use-experience-plan.ts
+  M packages/adapter-react/src/use-live-preview-experience.test.tsx
+  M packages/adapter-react/src/use-live-preview.test.tsx
+  M packages/adapter-svelte/README.md
+  M packages/adapter-svelte/src/ClientExperienceRenderer.svelte
+  M packages/adapter-svelte/src/DebugExperience.svelte
+  M packages/adapter-svelte/src/DebugExperience.test.ts
+  M packages/adapter-svelte/src/NodeRenderer.svelte
+  M packages/adapter-svelte/src/NodeRenderer.test.ts
+  M packages/adapter-svelte/src/NodesRenderer.svelte
+  M packages/adapter-svelte/src/ServerExperienceRenderer.svelte
+  M packages/adapter-svelte/src/component-props.ts
+  M packages/adapter-svelte/src/context.ts
+  M packages/adapter-svelte/src/debug-panel-coverage.ssr.test.ts
+  M packages/adapter-svelte/src/debug-panel-coverage.test.ts
+  M packages/adapter-svelte/src/get-design-values.ts
+  M packages/adapter-svelte/src/index.ts
+  M packages/adapter-svelte/src/nodes-renderer.ssr.test.ts
+  M packages/adapter-svelte/src/server-renderer.test.ts
+  M packages/adapter-svelte/src/types.ts
+  D packages/adapter-svelte/src/use-active-viewport.svelte.ts
+  M packages/adapter-svelte/src/use-experience-plan.test.ts
+  M packages/adapter-svelte/src/use-live-preview-experience.test.ts
+  M packages/adapter-svelte/src/use-live-preview.test.ts
+  M packages/client/src/contentful-experiences.test.ts
+  M packages/client/src/contentful-experiences.ts
+  M packages/client/src/fetch-experience.test.ts
+  M packages/client/src/fetch-experience.ts
+  M packages/core/README.md
+  A packages/core/src/design-properties.test.ts
+  A packages/core/src/design-properties.ts
+  M packages/core/src/index.ts
+  M packages/core/src/resolve-experience.test.ts
+  M packages/core/src/resolve-experience.ts
+  M packages/core/src/types.ts
+  D packages/core/src/viewport.test.ts
+  D packages/core/src/viewport.ts
+  M packages/design/README.md
+  M packages/design/package.json
+  M packages/design/src/index.ts
+  D packages/design/src/media-query-matchers.ts
+  D packages/design/src/select-resolved-design.ts
+  D packages/design/src/viewport.test.ts
+  D packages/design/src/viewport.ts
+  M packages/live-preview/README.md
+  M packages/live-preview/src/experience-payload.ts
+  M packages/live-preview/src/fetch-preview-session.test.ts
+  M packages/live-preview/src/fetch-preview-session.ts
+  M packages/live-preview/src/live-preview-client.test.ts
+  M packages/node/README.md
+  M packages/node/src/contentful-experiences.test.ts
+  M packages/node/src/contentful-experiences.ts
+  M packages/web/README.md
+  M packages/web/src/contentful-experiences.test.ts
 
 ### 🧱 Updated Dependencies
 
@@ -806,11 +806,11 @@
 
 ### 🩹 Fixes
 
-- ⚠️  bump @contentful/experience-delivery to 1.0.0-dev.6 + migrate to renamed API [AIS-339] ([#120](https://github.com/contentful/experiences/pull/120))
+- ⚠️ bump @contentful/experience-delivery to 1.0.0-dev.6 + migrate to renamed API [AIS-339] ([#120](https://github.com/contentful/experiences/pull/120))
 
-### ⚠️  Breaking Changes
+### ⚠️ Breaking Changes
 
-- bump @contentful/experience-delivery to 1.0.0-dev.6 + migrate to renamed API [AIS-339]  ([#120](https://github.com/contentful/experiences/pull/120))
+- bump @contentful/experience-delivery to 1.0.0-dev.6 + migrate to renamed API [AIS-339] ([#120](https://github.com/contentful/experiences/pull/120))
   the public API uses the component / experienceTemplate vocabulary.
   - `registration.componentTypeId` -> `registration.componentId`
   - `plan.template` -> `plan.experienceTemplate`
@@ -829,19 +829,19 @@
   - Core payload types: `ComponentTypeNode`/`ComponentTypeRef` ->
     `ComponentNode`/`ComponentRef`; `TemplateNode`/`TemplateRef` ->
     `ExperienceTemplateNode`/`ExperienceTemplateRef`
-  `packages/core` stays zero-dep, so its payload types are hand-mirrored from the
-  delivery package rather than imported; each carries a doc comment naming its
-  upstream counterpart, and `client:typecheck` catches drift when the delivery SDK
-  regenerates. Documented in AGENTS.md.
-  `examples/scripts/` is intentionally unchanged: it targets the management SDK
-  (`contentful-management`), which has its own entity-type surface, and adopting it
-  would require changing that dependency. The seed script therefore still
-  provisions the shapes that SDK produces.
-  Verified: build, typecheck, and 157 tests pass across all five packages.
-  Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+    `packages/core` stays zero-dep, so its payload types are hand-mirrored from the
+    delivery package rather than imported; each carries a doc comment naming its
+    upstream counterpart, and `client:typecheck` catches drift when the delivery SDK
+    regenerates. Documented in AGENTS.md.
+    `examples/scripts/` is intentionally unchanged: it targets the management SDK
+    (`contentful-management`), which has its own entity-type surface, and adopting it
+    would require changing that dependency. The seed script therefore still
+    provisions the shapes that SDK produces.
+    Verified: build, typecheck, and 157 tests pass across all five packages.
+    Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
   * docs: describe current state only in comments and docs
-  Drop ticket ids, tracker links, and before/after narrative from doc comments and
-  prose so they explain what the code does now rather than how it got here.
+    Drop ticket ids, tracker links, and before/after narrative from doc comments and
+    prose so they explain what the code does now rather than how it got here.
   - `alpha-feature.ts`: state what the header selects and why it is required,
     without the two-shapes-in-transition framing or the removal timeline.
   - `core/src/types.ts`: keep each type's upstream counterpart in
@@ -853,14 +853,14 @@
     the current design and its reason.
   - Drop stale option-shape asides ("was nested under ...") and a test name that
     described superseded behaviour.
-  Generated CHANGELOG.md files are untouched — they are release history.
-  Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+    Generated CHANGELOG.md files are untouched — they are release history.
+    Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
   * feat!: migrate bootstrap fixture script to component/experienceTemplate entities
-  contentful-management@12.14.0 exposes the renamed ExO entities (Component,
-  ExperienceTemplate) alongside the deprecated ComponentType/Template ones. Adopt
-  the renamed shapes throughout examples/scripts so a freshly bootstrapped demo
-  Experience uses the same entity vocabulary the delivery-consuming packages now
-  read.
+    contentful-management@12.14.0 exposes the renamed ExO entities (Component,
+    ExperienceTemplate) alongside the deprecated ComponentType/Template ones. Adopt
+    the renamed shapes throughout examples/scripts so a freshly bootstrapped demo
+    Experience uses the same entity vocabulary the delivery-consuming packages now
+    read.
   - Bump contentful-management to ^12.14.0 (existing dependency, version only —
     no new packages).
   - fixture/component-types.ts -> fixture/components.ts: ComponentTypeFixture ->
@@ -882,12 +882,12 @@
     experienceTemplates/; seedComponentType -> seedComponent, seedTemplate ->
     seedExperienceTemplate, linkDataAssembliesToComponentTypes ->
     linkDataAssembliesToComponents.
-  The metadata.annotations.Template composed/coded-implementation marker is
-  unrelated to this rename (identical shape in 12.10.0 and 12.14.0) and is left
-  untouched.
-  Verified: examples/scripts typechecks clean; the main workspace's build,
-  typecheck, and 157 tests are unaffected.
-  Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+    The metadata.annotations.Template composed/coded-implementation marker is
+    unrelated to this rename (identical shape in 12.10.0 and 12.14.0) and is left
+    untouched.
+    Verified: examples/scripts typechecks clean; the main workspace's build,
+    typecheck, and 157 tests are unaffected.
+    Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
 
 ### 🧱 Updated Dependencies
 
@@ -907,29 +907,29 @@
 
 ### 🚀 Features
 
-- ⚠️  replace isPreview with top-level debug mode [AIS-243] ([#98](https://github.com/contentful/experiences/pull/98))
+- ⚠️ replace isPreview with top-level debug mode [AIS-243] ([#98](https://github.com/contentful/experiences/pull/98))
 
-### ⚠️  Breaking Changes
+### ⚠️ Breaking Changes
 
-- replace isPreview with top-level debug mode [AIS-243]  ([#98](https://github.com/contentful/experiences/pull/98))
+- replace isPreview with top-level debug mode [AIS-243] ([#98](https://github.com/contentful/experiences/pull/98))
   `isPreview` is removed from the render context and the nested
   `context` option is gone. Pass `metadata` and `debug` as top-level options on
   `fetchExperience`/`resolveExperience` and as props on the renderers.
   Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
-  * refactor: derive metadata once in sveltekit apps
-  Extract a single `metadata` object in the loaders and thread it through
-  both fetchExperience and the renderer, instead of duplicating the
-  `{ slug }` literal in +page.svelte. Addresses PR review feedback.
-  Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
-  * refactor: mount DebugExperience above the tree and aggregate resolveData timing
-  Move the auto-mounted <DebugExperience> panel above the rendered tree in
-  both React and Svelte renderers (client + server) so the debug dump is
-  visible without scrolling past the experience. Update the doc comments
-  and README to match.
-  Replace per-node resolveData timing lines with a single aggregate span
-  over the whole fan-out — keeps the timing signal without emitting a log
-  line per node, which gets noisy on large trees.
-  Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+  - refactor: derive metadata once in sveltekit apps
+    Extract a single `metadata` object in the loaders and thread it through
+    both fetchExperience and the renderer, instead of duplicating the
+    `{ slug }` literal in +page.svelte. Addresses PR review feedback.
+    Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+  - refactor: mount DebugExperience above the tree and aggregate resolveData timing
+    Move the auto-mounted <DebugExperience> panel above the rendered tree in
+    both React and Svelte renderers (client + server) so the debug dump is
+    visible without scrolling past the experience. Update the doc comments
+    and README to match.
+    Replace per-node resolveData timing lines with a single aggregate span
+    over the whole fan-out — keeps the timing signal without emitting a log
+    line per node, which gets noisy on large trees.
+    Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
 
 ### 🧱 Updated Dependencies
 

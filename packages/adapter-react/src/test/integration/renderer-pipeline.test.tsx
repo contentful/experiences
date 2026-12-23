@@ -127,7 +127,7 @@ describe('Core payload resolution to renderer', () => {
     );
     const html = renderToStaticMarkup(<ServerExperienceRenderer experience={plan} config={cfg} />);
     expect(html).toBe(
-      '<div data-ctfl-attribution="{&quot;scopes&quot;:{}}" style="display:contents"><span>one</span><span>two</span></div>'
+      '<div style="display:contents" data-ctfl-attribution="{&quot;references&quot;:{}}"><span>one</span><span>two</span></div>'
     );
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();

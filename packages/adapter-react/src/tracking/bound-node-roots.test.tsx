@@ -19,6 +19,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { NodeAttribution } from '@contentful/experiences-sdk-core';
 
 import { BoundNodeRoots, NodeRootBoundaryContext } from './bound-node-roots';
+import { ReferenceRoot, ReferenceRootContext } from './reference-root';
 import type { NodeSnapshot } from '../nodes/resolve-node-props';
 import type {
   ExperienceNodeRoot,
@@ -29,13 +30,13 @@ import type {
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const scope = {
-  key: 'experience:0',
-  entityId: 'experience',
-  entityKind: 'Experience' as const,
-  variantIndex: 0,
+const record = { key: 'card-ref', kind: 'Component', id: 'card', nodeId: 'n1' } as const;
+const attribution: NodeAttribution = {
+  keys: ['experience', 'card-ref'],
+  roots: ['card-ref'],
+  slots: {},
 };
-const attribution: NodeAttribution = { scopes: [scope], roots: [scope] };
+const referenceRoot = new ReferenceRoot(undefined, { 'card-ref': record });
 const node: NodeSnapshot = {
   kind: 'component',
   id: 'card',
@@ -63,7 +64,9 @@ async function render(element: ReactElement) {
     renderer = createRoot(container);
   }
   await act(async () => {
-    renderer!.render(element);
+    renderer!.render(
+      <ReferenceRootContext.Provider value={referenceRoot}>{element}</ReferenceRootContext.Provider>
+    );
   });
 }
 
@@ -123,13 +126,11 @@ describe('BoundNodeRoots', () => {
     const named = renderToStaticMarkup(
       <BoundNodeRoots component={Pair} node={node} rootProp="root" props={{ root: 'collision' }} />
     );
-    expect(direct).toBe('<article id="card" data-ctfl-scopes="experience:0">body</article>');
-    expect(named).toBe(
-      '<header data-ctfl-scopes="experience:0"></header><footer data-ctfl-scopes="experience:0"></footer>'
-    );
+    expect(direct).toBe('<article id="card">body</article>');
+    expect(named).toBe('<header></header><footer></footer>');
   });
 
-  it('keeps keyed refs stable, preserves caller props/refs, and groups roots under the node scopes', async () => {
+  it('keeps keyed refs stable, preserves caller props/refs, and keeps each root distinct', async () => {
     const firstRef = createRef<HTMLElement>();
     const secondRef = vi.fn();
     const clicked = vi.fn();
@@ -141,7 +142,6 @@ describe('BoundNodeRoots', () => {
         className: 'caller',
         'aria-label': 'card',
         'data-custom': 5,
-        'data-ctfl-scopes': 'wrong',
         onClick: clicked,
       });
       const second = root.getRootProps('second', { ref: secondRef });
@@ -168,9 +168,10 @@ describe('BoundNodeRoots', () => {
     expect(firstRef.current).toBe(article);
     expect(secondRef).toHaveBeenCalledExactlyOnceWith(aside);
     expect(article.outerHTML).toContain('class="caller" aria-label="card" data-custom="5"');
+    // The node's wrapper carries its references; roots stamp nothing until NT-4732.
     expect(
-      Array.from(container.children).map((root) => root.getAttribute('data-ctfl-scopes'))
-    ).toEqual(['experience:0', 'experience:0']);
+      Array.from(container.children).map((root) => root.getAttribute('data-ctfl-refs'))
+    ).toEqual([null, null]);
     act(() => article.click());
     expect(clicked).toHaveBeenCalledOnce();
     await render(element('second'));
@@ -236,14 +237,14 @@ describe('BoundNodeRoots', () => {
     expect(cleanups[1]).toHaveBeenCalledOnce();
   });
 
-  it('refreshes snapshot/attribution/callback ownership independently of automatic overrides', async () => {
+  it('refreshes snapshot/attribution/callback ownership', async () => {
     const cleanup = vi.fn();
     const callback = vi.fn(() => cleanup);
     const nextCleanup = vi.fn();
     const nextCallback = vi.fn(() => nextCleanup);
     let snapshot = node;
     const element = (
-      trackViews?: boolean,
+      _revision?: boolean,
       onNodeRoot: OnExperienceNodeRoot | undefined = callback
     ) => (
       <BoundNodeRoots
@@ -251,7 +252,6 @@ describe('BoundNodeRoots', () => {
         node={snapshot}
         rootProp="root"
         props={{}}
-        trackViews={trackViews}
         onNodeRoot={onNodeRoot}
       />
     );
@@ -264,13 +264,12 @@ describe('BoundNodeRoots', () => {
       element: article,
       node: snapshot,
       attribution,
-      data: scope,
+      data: record,
     });
     await render(element(false));
     expect(cleanup).toHaveBeenCalledTimes(1);
     expect(callback).toHaveBeenCalledTimes(2);
-    expect(article!.getAttribute('data-ctfl-scopes')).toBe(scope.key);
-    expect(article!.getAttribute('data-ctfl-track-views')).toBe('false');
+    expect(article!.hasAttribute('data-ctfl-refs')).toBe(false);
     snapshot = { ...snapshot, contentful: { ...node.contentful, attribution: undefined } };
     await render(element(false));
     expect(cleanup).toHaveBeenCalledTimes(2);
@@ -280,48 +279,34 @@ describe('BoundNodeRoots', () => {
       attribution: undefined,
       data: undefined,
     });
-    expect(article!.hasAttribute('data-ctfl-scopes')).toBe(false);
+    expect(article!.hasAttribute('data-ctfl-refs')).toBe(false);
     await render(element(false, nextCallback));
     expect(cleanup).toHaveBeenCalledTimes(3);
     expect(nextCallback).toHaveBeenCalledOnce();
-    await render(
-      <BoundNodeRoots
-        component={Named}
-        node={snapshot}
-        rootProp="root"
-        props={{}}
-        trackViews={false}
-      />
-    );
+    await render(<BoundNodeRoots component={Named} node={snapshot} rootProp="root" props={{}} />);
     expect(nextCleanup).toHaveBeenCalledOnce();
     await unmount();
     expect(nextCleanup).toHaveBeenCalledOnce();
   });
 
-  it('keeps attribution and manual callbacks when all automatic kinds are disabled', async () => {
+  it('passes caller props through and keeps manual callbacks', async () => {
     const callback = vi.fn();
     await render(
       <BoundNodeRoots
         component={Direct}
         node={node}
-        props={{ 'data-ctfl-scopes': 'wrong', 'data-other': 'kept' }}
-        trackViews={false}
-        trackHovers={false}
-        trackClicks={false}
+        props={{ 'data-other': 'kept' }}
         onNodeRoot={callback}
       />
     );
     const article = container.querySelector('article')!;
-    expect(article.getAttribute('data-ctfl-scopes')).toBe(scope.key);
-    expect(article.getAttribute('data-ctfl-track-views')).toBe('false');
-    expect(article.getAttribute('data-ctfl-track-hovers')).toBe('false');
-    expect(article.getAttribute('data-ctfl-track-clicks')).toBe('false');
+    expect(article.hasAttribute('data-ctfl-refs')).toBe(false);
     expect(article.dataset.other).toBe('kept');
     expect(callback).toHaveBeenCalledExactlyOnceWith({
       element: article,
       node,
       attribution,
-      data: scope,
+      data: record,
     });
   });
 
@@ -387,7 +372,6 @@ describe('BoundNodeRoots', () => {
             node={node}
             rootProp="root"
             props={{}}
-            trackViews={false}
             onNodeRoot={onNodeRoot}
           />
         </main>
@@ -397,7 +381,7 @@ describe('BoundNodeRoots', () => {
       element: container.querySelector('article'),
       node,
       attribution,
-      data: scope,
+      data: record,
     });
     await unmount();
     await render(
@@ -406,7 +390,6 @@ describe('BoundNodeRoots', () => {
         node={node}
         rootProp="root"
         props={{}}
-        trackViews={false}
         onNodeRoot={onNodeRoot}
       />
     );
@@ -509,7 +492,13 @@ describe('BoundNodeRoots', () => {
     await render(element(callerRef, false));
     const article = callerRef.current;
     await act(async () => {
-      startTransition(() => renderer!.render(element(abandonedRef, true)));
+      startTransition(() =>
+        renderer!.render(
+          <ReferenceRootContext.Provider value={referenceRoot}>
+            {element(abandonedRef, true)}
+          </ReferenceRootContext.Provider>
+        )
+      );
     });
     expect(container.querySelector('article')).toBe(article);
     expect(abandonedRef).not.toHaveBeenCalled();
@@ -524,7 +513,7 @@ describe('BoundNodeRoots', () => {
       element: article,
       node: nextNode,
       attribution,
-      data: scope,
+      data: record,
     });
     await unmount();
     expect(cleanup).toHaveBeenCalledTimes(2);

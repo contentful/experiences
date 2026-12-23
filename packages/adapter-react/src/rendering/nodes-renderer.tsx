@@ -6,17 +6,38 @@
 
 import { Fragment, createElement, type ReactNode } from 'react';
 
-import type { PortableRenderNode } from '@contentful/experiences-sdk-core';
+import {
+  groupReferenceRuns,
+  type PlanAttribution,
+  type PortableRenderNode,
+  type ReferenceAttribution,
+  type ReferenceRun,
+  type ReferenceRunItem,
+} from '@contentful/experiences-sdk-core';
 
 import type { ComponentErrorProps } from '../diagnostics/component-error.js';
 import { ExperienceNode } from '../nodes/experience-node.js';
 import type { MissingComponentProps } from '../diagnostics/missing-component.js';
 import { resolveNodeProps } from '../nodes/resolve-node-props.js';
-import type { Config } from '../registry/types.js';
+import { readRegistrationWrapperSettings, type Config } from '../registry/types.js';
+import type {
+  ComponentWrapperConfig,
+  ReferencePlacement,
+  ReferenceWrapperConfig,
+  ScopeConfig,
+  ScopeResult,
+} from '../tracking/reference-wrapper-types.js';
 import type {
   ExperienceTrackingOptions,
   OnExperienceNodeRoot,
 } from '../tracking/root-binding-types.js';
+import {
+  isUnwrapped,
+  referenceWrapperAttributes,
+  renderWrapperElement,
+  resolveWrapperSpec,
+  type WrapperRenderer,
+} from './reference-wrapper.js';
 
 export type RenderUnknown = (props: MissingComponentProps) => ReactNode;
 export type RenderError = (props: ComponentErrorProps) => ReactNode;
@@ -31,70 +52,190 @@ export type RenderError = (props: ComponentErrorProps) => ReactNode;
  */
 export type DiagnosticReporter = (error: Error) => void;
 
-export interface NodesRendererProps extends ExperienceTrackingOptions {
+/** How references are wrapped for one render. Absent or `enabled: false` renders no wrappers. */
+export interface WrappingConfig {
+  enabled: boolean;
+  /** The plan's attribution, which `groupReferenceRuns` reads. */
+  attribution: PlanAttribution | undefined;
+  scope?: ScopeConfig;
+  component?: ComponentWrapperConfig;
+  /** Top-level tracking props. They default the Fragments' tracking. */
+  tracking: ExperienceTrackingOptions;
+  /** Draws a wrapper. The client path swaps in one that registers the element. */
+  renderWrapper?: WrapperRenderer;
+}
+
+export interface NodesRendererProps {
   nodes: PortableRenderNode[];
   config: Config;
   renderUnknown: RenderUnknown;
   renderError: RenderError;
   onDiagnostic: DiagnosticReporter;
   onNodeRoot?: OnExperienceNodeRoot;
+  wrapping?: WrappingConfig;
 }
 
-export function NodesRenderer({
-  nodes,
-  config,
-  renderUnknown,
-  renderError,
-  onDiagnostic,
-  clickable,
-  trackClicks,
-  trackHovers,
-  trackViews,
-  onNodeRoot,
-}: NodesRendererProps): ReactNode {
-  if (!nodes.length) return null;
-  return (
-    <Fragment>
-      {nodes.map((node, index) => (
-        <NodeRenderer
-          key={node.nodeId ?? index}
-          node={node}
-          config={config}
-          renderUnknown={renderUnknown}
-          renderError={renderError}
-          onDiagnostic={onDiagnostic}
-          clickable={clickable}
-          trackClicks={trackClicks}
-          trackHovers={trackHovers}
-          trackViews={trackViews}
-          onNodeRoot={onNodeRoot}
-        />
-      ))}
-    </Fragment>
-  );
-}
-
-interface NodeRendererProps extends ExperienceTrackingOptions {
-  node: PortableRenderNode;
+interface RenderShared {
   config: Config;
   renderUnknown: RenderUnknown;
   renderError: RenderError;
   onDiagnostic: DiagnosticReporter;
   onNodeRoot?: OnExperienceNodeRoot;
+  wrapping?: WrappingConfig;
+}
+
+export function NodesRenderer({ nodes, wrapping, ...shared }: NodesRendererProps): ReactNode {
+  if (!nodes.length) return null;
+  return <Fragment>{renderList(nodes, { ...shared, wrapping }, {}, false)}</Fragment>;
+}
+
+const RUN_KINDS_WITH_TRACKING = new Set(['Experience', 'ExperienceFragment']);
+
+/**
+ * Renders one sibling list. With wrappers on, `groupReferenceRuns` turns it into runs and each run
+ * gets exactly one wrapper. `ungrouped` is a slot's opt-out: that slot's own wrapper and the
+ * Fragment wrappers inside it are skipped.
+ */
+function renderList(
+  nodes: PortableRenderNode[],
+  shared: RenderShared,
+  placement: ReferencePlacement,
+  ungrouped: boolean
+): ReactNode[] {
+  const { wrapping } = shared;
+  if (!wrapping?.enabled) {
+    return nodes.map((node, index) => renderNode(node, shared, placement, index));
+  }
+  return renderItems(groupReferenceRuns(nodes, wrapping.attribution), shared, placement, ungrouped);
+}
+
+function renderItems(
+  items: ReferenceRunItem[],
+  shared: RenderShared,
+  placement: ReferencePlacement,
+  ungrouped: boolean
+): ReactNode[] {
+  return items.map((item, index) =>
+    item.kind === 'node'
+      ? renderNode(item.node, shared, placement, index)
+      : renderRun(item, shared, placement, ungrouped, index)
+  );
+}
+
+function renderNode(
+  node: PortableRenderNode,
+  shared: RenderShared,
+  placement: ReferencePlacement,
+  index: number
+): ReactNode {
+  return <NodeRenderer key={node.nodeId ?? index} node={node} placement={placement} {...shared} />;
+}
+
+function renderRun(
+  run: ReferenceRun,
+  shared: RenderShared,
+  placement: ReferencePlacement,
+  ungrouped: boolean,
+  index: number
+): ReactNode {
+  const wrapping = shared.wrapping!;
+  const { reference } = run;
+  const key = `${run.key}:${index}`;
+  const slotOptOut =
+    ungrouped &&
+    (reference.kind === 'Slot' ||
+      reference.kind === 'ExperienceFragment' ||
+      reference.kind === 'InlineExperienceFragment');
+  if (slotOptOut) {
+    return <Fragment key={key}>{renderItems(run.items, shared, placement, ungrouped)}</Fragment>;
+  }
+
+  // `scope` runs once per run, here, where the renderer runs. Outermost runs resolve first.
+  const result: ScopeResult =
+    typeof wrapping.scope === 'function'
+      ? wrapping.scope({ reference, ...placement })
+      : (wrapping.scope ?? {});
+  const children = renderItems(run.items, shared, placement, ungrouped);
+  if (isUnwrapped(result.wrapper)) return <Fragment key={key}>{children}</Fragment>;
+
+  const tracking: ExperienceTrackingOptions = RUN_KINDS_WITH_TRACKING.has(reference.kind)
+    ? {
+        ...(reference.kind === 'ExperienceFragment' ? wrapping.tracking : {}),
+        ...definedTracking(result),
+      }
+    : {};
+  return (wrapping.renderWrapper ?? renderWrapperElement)(
+    resolveWrapperSpec(
+      result.wrapper || undefined,
+      reference,
+      referenceWrapperAttributes(reference, tracking)
+    ),
+    reference,
+    children,
+    key
+  );
+}
+
+function definedTracking(result: ScopeResult): ExperienceTrackingOptions {
+  const { clickable, trackClicks, trackHovers, trackViews } = result;
+  return {
+    ...(clickable === undefined ? {} : { clickable }),
+    ...(trackClicks === undefined ? {} : { trackClicks }),
+    ...(trackHovers === undefined ? {} : { trackHovers }),
+    ...(trackViews === undefined ? {} : { trackViews }),
+  };
+}
+
+interface NodeRendererProps extends RenderShared {
+  node: PortableRenderNode;
+  placement: ReferencePlacement;
 }
 
 function NodeRenderer({
   node,
+  placement,
   config,
   renderUnknown,
   renderError,
   onDiagnostic,
-  clickable,
-  trackClicks,
-  trackHovers,
-  trackViews,
   onNodeRoot,
+  wrapping,
 }: NodeRendererProps): ReactNode {
+  const shared: RenderShared = {
+    config,
+    renderUnknown,
+    renderError,
+    onDiagnostic,
+    onNodeRoot,
+    wrapping,
+  };
+  const rendered = renderBare(node, shared);
+  if (!wrapping?.enabled || rendered === null) return rendered;
+
+  // The node's own node-backed reference: the root of its chain whose record has a `nodeId`.
+  const records = wrapping.attribution?.references ?? {};
+  const ownKey = node.attribution?.roots.find((key) => hasNodeId(records[key]));
+  const own: ReferenceAttribution | undefined = ownKey === undefined ? undefined : records[ownKey];
+  if (!own) return rendered;
+
+  const context = { registration: node.registration, ...placement };
+  const fromComponent: ComponentWrapperConfig | undefined = wrapping.component;
+  const result = typeof fromComponent === 'function' ? fromComponent(context) : fromComponent;
+  // Each level replaces the lower ones whole: result, then registration, then the default.
+  const wrapper: ReferenceWrapperConfig | undefined =
+    result?.wrapper !== undefined
+      ? result.wrapper
+      : readRegistrationWrapperSettings(node, config).wrapper;
+  if (isUnwrapped(wrapper)) return rendered;
+  return (wrapping.renderWrapper ?? renderWrapperElement)(
+    resolveWrapperSpec(wrapper || undefined, own, referenceWrapperAttributes(own)),
+    own,
+    rendered
+  );
+}
+
+function renderBare(node: PortableRenderNode, shared: RenderShared): ReactNode {
+  const { config, renderUnknown, renderError, onDiagnostic, onNodeRoot } = shared;
   const { kind, id } = node.registration;
   const isExperienceTemplate = kind === 'experienceTemplate';
 
@@ -137,21 +278,14 @@ function NodeRenderer({
       slotProps[slotName] = [];
       continue;
     }
-    slotProps[slotName] = children.map((child, index) => (
-      <NodeRenderer
-        key={child.nodeId ?? index}
-        node={child}
-        config={config}
-        renderUnknown={renderUnknown}
-        renderError={renderError}
-        onDiagnostic={onDiagnostic}
-        clickable={clickable}
-        trackClicks={trackClicks}
-        trackHovers={trackHovers}
-        trackViews={trackViews}
-        onNodeRoot={onNodeRoot}
-      />
-    ));
+    const ungrouped =
+      readRegistrationWrapperSettings(node, config).slots?.[slotName]?.scope?.wrapper === false;
+    slotProps[slotName] = renderList(
+      children,
+      shared,
+      { parent: node.registration, slot: slotName },
+      ungrouped
+    );
   }
 
   const resolved = resolveNodeProps(node, config);
@@ -184,11 +318,11 @@ function NodeRenderer({
       node={resolved}
       renderError={renderError}
       slots={slotProps}
-      clickable={clickable}
-      trackClicks={trackClicks}
-      trackHovers={trackHovers}
-      trackViews={trackViews}
       onNodeRoot={onNodeRoot}
     />
   );
+}
+
+function hasNodeId(reference: ReferenceAttribution | undefined): boolean {
+  return !!reference && 'nodeId' in reference && reference.nodeId !== undefined;
 }

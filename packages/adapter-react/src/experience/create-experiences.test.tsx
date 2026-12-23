@@ -40,8 +40,7 @@ describe('createExperiences', () => {
     const html = renderToString(
       <ExperienceRenderer
         experience={plan}
-        as="section"
-        rootProps={{ id: 'bound-root', className: 'bound-container' }}
+        wrapper={{ as: 'section', id: 'bound-root', className: 'bound-container' }}
       />
     );
     const root = html.match(/^<section\b[^>]*>/)?.[0];
@@ -54,8 +53,7 @@ describe('createExperiences', () => {
       renderToString(
         <Experience
           experience={plan}
-          as="section"
-          rootProps={{ id: 'bound-root', className: 'bound-container' }}
+          wrapper={{ as: 'section', id: 'bound-root', className: 'bound-container' }}
           onExperienceResolved={onExperienceResolved}
         />
       )

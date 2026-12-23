@@ -7,6 +7,12 @@ interface PresentationState {
   readonly error: Error | undefined;
   /** Activation/state hydration is terminal; this does not assert content or identity success. */
   readonly isContentReady: boolean;
+  /**
+   * The instrumentation kill switch, known from the first render. A snapshot runtime has no
+   * `config`, so the provider carries the switch for it: the snapshot phase and the server render
+   * draw the same wrappers as the live phase.
+   */
+  readonly disableInstrumentation?: boolean;
 }
 
 export type RuntimeContextValue = PresentationState &

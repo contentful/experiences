@@ -23,7 +23,7 @@ describe('ManualViewTracking', () => {
     const tree = (label: string) => (
       <StrictMode>
         <ManualViewTracking ref={ref} className="manual" aria-label="manual content">
-          <article data-ctfl-scopes="inner">{label}</article>
+          <article data-ctfl-refs="inner">{label}</article>
         </ManualViewTracking>
       </StrictMode>
     );
@@ -34,7 +34,7 @@ describe('ManualViewTracking', () => {
     expect(boundary?.getAttribute('data-ctfl-manual-views')).toBe('true');
     expect(boundary?.getAttribute('aria-label')).toBe('manual content');
     expect(boundary?.className).toBe('manual');
-    expect(root?.getAttribute('data-ctfl-scopes')).toBe('inner');
+    expect(root?.getAttribute('data-ctfl-refs')).toBe('inner');
     const recover = vi.fn();
     await act(async () => view.hydrate(content, { onRecoverableError: recover }));
     expect(recover).not.toHaveBeenCalled();

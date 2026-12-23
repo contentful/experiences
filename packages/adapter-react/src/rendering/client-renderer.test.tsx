@@ -132,9 +132,15 @@ describe('ClientExperienceRenderer boundary ref warning', () => {
       const ForwardedNode = forwardRef<HTMLElement, HTMLAttributes<HTMLElement>>((props, ref) => (
         <article {...props} ref={ref} />
       ));
-      const DroppedRef = forwardRef<HTMLElement, HTMLAttributes<HTMLElement>>((props, _ref) => (
-        <section {...props} />
-      ));
+      const DroppedRef = forwardRef<HTMLElement, HTMLAttributes<HTMLElement>>(
+        (
+          {
+            reference: _reference,
+            ...props
+          }: HTMLAttributes<HTMLElement> & { reference?: unknown },
+          _ref
+        ) => <section {...props} />
+      );
       const callback = vi.fn<OnExperienceNodeRoot>();
       container = document.createElement('div');
       document.body.append(container);
@@ -145,7 +151,7 @@ describe('ClientExperienceRenderer boundary ref warning', () => {
             <ClientExperienceRenderer
               experience={experience}
               config={{ components: { probe: ForwardedNode } }}
-              as={DroppedRef}
+              wrapper={{ as: DroppedRef }}
               onNodeRoot={callback}
             />
           </StrictMode>

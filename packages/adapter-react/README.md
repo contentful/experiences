@@ -690,56 +690,57 @@ MissingComponent; // Default fallback for unregistered component types
 
 ### Attributed rendering and DOM roots
 
-Both renderers add one Experience boundary, a `div` with `display: contents`
-by default, and inject Core scope attributes into registered component/template
-props. Components must forward those attributes to their actual outermost HTML
-element. Existing registration lookup, prop precedence, named slots, context,
-unknown/error fallbacks and the `experience` prop retain their behavior. Rendering
-supplied plans performs no fetch and works identically for preview-derived plans.
+Both renderers wrap **every reference** in a `display: contents` `div` that
+carries its `data-ctfl-*` markers: the plan wrapper (shared with the outermost
+Experience), each Fragment run and inline Fragment, nested Experiences, composed
+template/component runs, slots and node-backed components. Wrappers are never
+merged, except the plan wrapper and the outermost Experience. An empty slot has
+no wrapper. Components no longer need to forward tracking attributes.
 
-The boundary is a real DOM element even with `display: contents`, so direct-child
-and positional selectors and DOM snapshots may change. Update affected selectors
-or choose a suitable semantic container with `as`.
+Wrappers are real DOM elements even with `display: contents`, so direct-child and
+positional selectors and DOM snapshots may change. Three props configure them, and
+each is independent of the others:
 
-```tsx
-import type { HTMLAttributes } from 'react';
+| Prop        | Configures                                                               | Shape                                                                                                           |
+| ----------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `wrapper`   | the plan wrapper only                                                    | `{ as, displayContents, className, id, style, aria-*, data-* }` or `false`                                      |
+| `scope`     | Fragments, inline Fragments, slots, composed runs and nested Experiences | object, or `({ reference, parent, slot }) => { wrapper?, clickable?, trackViews?, trackHovers?, trackClicks? }` |
+| `component` | node-backed components                                                   | object, or `({ registration, parent, slot }) => { wrapper? }`                                                   |
 
-function Card({ title, ...rootProps }: HTMLAttributes<HTMLElement>) {
-  return (
-    <article {...rootProps}>
-      <h3>{title}</h3>
-    </article>
-  );
-}
-```
-
-Use `as="section"` (or another HTML element/custom forwarding component) and
-`rootProps` for the single container customization surface. For layout-sensitive
-markup, select its semantic root and style through those same props:
+`data-ctfl-*` attributes are reserved: the SDK's values always win. `style` is
+merged after `display: contents`, and the SDK never changes `displayContents`
+based on `as`. `scope` functions are called once per run.
 
 ```tsx
 <table>
   <ServerExperienceRenderer
     experience={tablePlan}
     config={rowRegistry}
-    as="tbody"
-    rootProps={{ style: { display: 'table-row-group' } }}
+    wrapper={{ as: 'tbody', displayContents: false }}
+    scope={({ slot }) => (slot === 'rows' ? { wrapper: { as: 'tr', displayContents: false } } : {})}
   />
 </table>
 ```
 
-A custom `as` component forwards the boundary attributes, children and client ref
-to its actual root. Server root props exclude DOM refs. In development, the client
-renderer warns once if
-`onNodeRoot` is supplied but the boundary ref is missing. Root registration
-remains disabled until the boundary ref is forwarded.
+Components can set their own default through the registration `wrapper` field.
+Precedence is the `component` function result, then the `component` object, then
+the registration `wrapper`, then the default; each level replaces the lower ones
+whole. A registration can switch off a slot's own wrapper, and the Fragment
+wrappers inside it, with `slots: { name: { scope: { wrapper: false } } }`.
 
-An empty attribution boundary is still emitted when the plan lacks a usable
-source map, so a nested Experience cannot borrow an ancestor's scopes. Obtain
-attribution with `extensions: { sourceMap: {} }` when application loading owns
-fetching; supplied plans use only the attribution they already carry. Repeated
-presentations receive distinct container elements, while each node's roots keep
-their shared plan-local scope keys. No per-node DOM wrapper is added.
+`clickable`, `trackViews`, `trackHovers` and `trackClicks` stay top-level props.
+They stamp the plan wrapper and default every Fragment; `scope` results override
+them per Fragment.
+
+With `wrapper={false}` the plan wrapper is omitted. Set `config.disableInstrumentation`
+on the SDK (read in one place, `rendering/instrumentation.ts`) to omit every
+wrapper; `ServerExperienceRenderer` takes the same source through its optional
+`experiences` prop so server and client markup match. `disableOptimization`
+leaves the markup unchanged. The client renderer writes the runtime reference
+store once per render root, registering each wrapper element and releasing it on
+unmount; the server renderer never writes it. The plan wrapper carries an
+identity-only `data-ctfl-attribution` marker (`{}` when the plan has no identity),
+never the records.
 
 Ordinary single-root components forward HTML attributes and refs, using React
 `forwardRef` for React 18 compatibility. They need no SDK-specific root prop.
@@ -885,16 +886,14 @@ createExperienceNode(components, experienceTemplates?); // ExperienceNode with i
 type ResolvedNode, NodeSnapshot, ExperienceNodeProps;
 ```
 
-Custom hosts must spread `getTrackingAttributes(plan.attribution ?? { scopes: {} })`
-onto one DOM container per rendered plan, including repeated presentations. These
-node primitives do not create that boundary. Keep the empty boundary when
-attribution is unavailable: automatic tracking resolves scope keys through the
-nearest boundary, so omitting it can resolve an inner plan's keys against an
-ancestor's attribution.
+Custom hosts render their own wrappers: spread `resolveExperienceTrackingAttributes`
+(from `@contentful/experiences-runtime`, re-exported here) onto one DOM element per
+rendered reference. These node primitives do not create wrappers. `groupReferenceRuns`
+is re-exported from `/custom-renderer` to group a node list by reference.
 
 ### Styling + render context (hooks)
 
-Import hooks from `/client`; pure `toCss` and `getTrackingAttributes` are also
+Import hooks from `/client`; pure `toCss` and `resolveExperienceTrackingAttributes` are also
 available from the root and `/server`.
 
 ```ts
@@ -903,7 +902,7 @@ toCss(design, options?); // Turns a design record into CSSProperties, keeping on
 useExperience(); // RenderContext: debug, metadata
 useContentfulComponent(); // Raw payload for the enclosing node (or null), including `attribution`
 useContentfulExperienceTemplate(); // Same, for an enclosing coded Experience Template node
-getTrackingAttributes(attribution); // Props to spread on a node's outermost element for interaction tracking
+resolveExperienceTrackingAttributes(input); // `data-ctfl-*` props to spread on a reference wrapper
 type ToCssOptions;
 ```
 
