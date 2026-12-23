@@ -900,7 +900,7 @@ available from the root and `/server`.
 useDesignValues<T>(); // Escape hatch: the same resolved design record that auto-fills props
 toCss(design, options?); // Turns a design record into CSSProperties, keeping only real CSS keys
 useExperience(); // RenderContext: debug, metadata
-useContentfulComponent(); // Raw payload for the enclosing node (or null), including `attribution`
+useExperienceNode(); // { contentful, attribution, trackingAttributes, trackingRef, getTrackingRef(key) } for the enclosing node; `contentful` is the raw payload (or null)
 useContentfulExperienceTemplate(); // Same, for an enclosing coded Experience Template node
 resolveExperienceTrackingAttributes(input); // `data-ctfl-*` props to spread on a reference wrapper
 type ToCssOptions;

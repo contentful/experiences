@@ -10,13 +10,20 @@ import {
   resolveExperienceTrackingAttributes,
   TRACKING_CLICKABLE_ATTRIBUTE,
 } from '@contentful/experiences-runtime';
-import type { PlanAttribution, ReferenceAttribution } from '@contentful/experiences-sdk-core';
+import type {
+  PlanAttribution,
+  PortableRenderPlan,
+  ReferenceAttribution,
+} from '@contentful/experiences-sdk-core';
 
 import type {
   ReferenceWrapperConfig,
   ReferenceWrapperOptions,
 } from '../tracking/reference-wrapper-types.js';
-import type { ExperienceTrackingOptions } from '../tracking/root-binding-types.js';
+import type {
+  ExperienceTrackingAttributes,
+  ExperienceTrackingOptions,
+} from '../tracking/root-binding-types.js';
 
 /** What to draw: the element type and every prop except `children` and `ref`. */
 export interface WrapperSpec {
@@ -131,4 +138,18 @@ export function planWrapperAttributes(
     }),
     ...trackingOverrideAttributes(tracking),
   };
+}
+
+/**
+ * The plan's attributes for an element the integrator draws (`wrapper={false}`). Empty when the
+ * renderer draws the plan wrapper, which already carries them, or when instrumentation is off.
+ */
+export function planTrackingAttributes(
+  plan: PortableRenderPlan,
+  instrumented: boolean,
+  planWrapped: boolean,
+  tracking: ExperienceTrackingOptions
+): ExperienceTrackingAttributes {
+  if (!instrumented || planWrapped) return {};
+  return planWrapperAttributes(plan.attribution, tracking) as ExperienceTrackingAttributes;
 }

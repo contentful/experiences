@@ -4,12 +4,9 @@ import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { useDesignValues } from '../hooks/use-design-values';
+import { useExperienceNode } from '../tracking/use-experience-node';
 import type { Config } from '../registry/types';
-import {
-  useContentfulComponent,
-  useContentfulExperienceTemplate,
-  useExperience,
-} from '../rendering/context';
+import { useContentfulExperienceTemplate, useExperience } from '../rendering/context';
 import { ServerExperienceRenderer } from '../rendering/server-renderer';
 import { componentNode, experienceTemplateNode, m } from '../test/fixtures/payload.js';
 import { minimalSourceMap } from '../test/fixtures/source-map.js';
@@ -48,7 +45,7 @@ function resolve(node: PortableRenderNode, config: Config) {
 /** Reads every SDK hook, so markup differs if any provider is missing. */
 function Card({ title, children }: { title?: string; children?: ReactNode }) {
   const { color } = useDesignValues<{ color?: string }>();
-  const contentful = useContentfulComponent();
+  const contentful = useExperienceNode().contentful;
   const { metadata } = useExperience();
   return (
     <article data-node={contentful?.nodeId} data-slug={String(metadata.slug)} style={{ color }}>
@@ -178,11 +175,11 @@ describe('ExperienceNode providers and final props', () => {
     expect(receivedKeys).not.toContain('contentful');
   });
 
-  it('exposes the raw Contentful payload via useContentfulComponent()', async () => {
+  it('exposes the raw Contentful payload via useExperienceNode()', async () => {
     let captured: Record<string, unknown> | null = null;
     let received: Record<string, unknown> = {};
     const Capture = (props: Record<string, unknown>) => {
-      captured = useContentfulComponent() as unknown as Record<string, unknown>;
+      captured = useExperienceNode().contentful as unknown as Record<string, unknown>;
       received = props;
       return null;
     };
@@ -213,10 +210,10 @@ describe('ExperienceNode providers and final props', () => {
     expect(received).toMatchObject({ label: 'Buy now', cfPadding: '40px', enriched: 'yes' });
   });
 
-  it('exposes node attribution via useContentfulComponent(), as plain serializable data', async () => {
+  it('exposes node attribution via useExperienceNode(), as plain serializable data', async () => {
     let captured: Record<string, unknown> | null = null;
     const Capture = () => {
-      captured = useContentfulComponent() as unknown as Record<string, unknown>;
+      captured = useExperienceNode().contentful as unknown as Record<string, unknown>;
       return null;
     };
     const cfg: Config = { components: { button: Capture } };
@@ -237,7 +234,7 @@ describe('ExperienceNode providers and final props', () => {
   it('has no attribution when the plan carries no source map', async () => {
     let captured: Record<string, unknown> | null = null;
     const Capture = () => {
-      captured = useContentfulComponent() as unknown as Record<string, unknown>;
+      captured = useExperienceNode().contentful as unknown as Record<string, unknown>;
       return null;
     };
     const cfg: Config = { components: { button: Capture } };

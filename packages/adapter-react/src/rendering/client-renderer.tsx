@@ -18,6 +18,7 @@ import {
 import type { ExperienceContext, PortableRenderPlan } from '@contentful/experiences-sdk-core';
 
 import { renderClientPlanWrapper, renderClientWrapper } from './client-reference-wrapper.js';
+import { planTrackingAttributes } from './reference-wrapper.js';
 import { ExperienceBoundary, hasPlanWrapper } from './experience-boundary.js';
 import { isRuntimeInstrumented } from './instrumentation.js';
 import { NodeRootBoundaryContext } from '../tracking/bound-node-roots.js';
@@ -68,6 +69,7 @@ export function ClientExperienceRenderer({
   trackClicks,
   trackHovers,
   trackViews,
+  children,
   onNodeRoot,
   renderUnknown = MissingComponent,
   renderError = ComponentError,
@@ -160,6 +162,25 @@ export function ClientExperienceRenderer({
     metadata: { ...DEFAULT_CONTEXT.metadata, ...experience.metadata, ...(metadata ?? {}) },
   };
 
+  const tree = (
+    <NodesRenderer
+      nodes={experience.nodes}
+      config={config}
+      renderUnknown={renderUnknown}
+      renderError={renderError}
+      onDiagnostic={onDiagnostic}
+      onNodeRoot={onNodeRoot}
+      wrapping={{
+        enabled: instrumented,
+        attribution: experience.attribution,
+        scope,
+        component,
+        tracking: { clickable, trackClicks, trackHovers, trackViews },
+        renderWrapper: renderClientWrapper,
+      }}
+    />
+  );
+
   return (
     <ExperienceProvider value={renderContext}>
       <ReferenceRootContext.Provider value={root}>
@@ -180,22 +201,21 @@ export function ClientExperienceRenderer({
         see component-error-boundary.tsx for why that specifically matters.
       */}
             <DiagnosticReporterContext.Provider value={onDiagnostic}>
-              <NodesRenderer
-                nodes={experience.nodes}
-                config={config}
-                renderUnknown={renderUnknown}
-                renderError={renderError}
-                onDiagnostic={onDiagnostic}
-                onNodeRoot={onNodeRoot}
-                wrapping={{
-                  enabled: instrumented,
-                  attribution: experience.attribution,
-                  scope,
-                  component,
-                  tracking: { clickable, trackClicks, trackHovers, trackViews },
-                  renderWrapper: renderClientWrapper,
-                }}
-              />
+              {children
+                ? children(tree, {
+                    trackingAttributes: planTrackingAttributes(
+                      experience,
+                      instrumented,
+                      planWrapped,
+                      {
+                        clickable,
+                        trackClicks,
+                        trackHovers,
+                        trackViews,
+                      }
+                    ),
+                  })
+                : tree}
             </DiagnosticReporterContext.Provider>
             {resolvedDebug ? (
               <DebugExperience

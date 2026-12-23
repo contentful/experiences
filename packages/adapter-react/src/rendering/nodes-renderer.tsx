@@ -76,6 +76,8 @@ export interface NodesRendererProps {
 }
 
 interface RenderShared {
+  /** Keys of the references a wrapper element was drawn for. Every other root is carried. */
+  wrapped?: ReadonlySet<string>;
   config: Config;
   renderUnknown: RenderUnknown;
   renderError: RenderError;
@@ -147,6 +149,7 @@ function renderRun(
       reference.kind === 'ExperienceFragment' ||
       reference.kind === 'InlineExperienceFragment');
   if (slotOptOut) {
+    // An opted-out slot or Fragment draws no element, so its children carry its key.
     return <Fragment key={key}>{renderItems(run.items, shared, placement, ungrouped)}</Fragment>;
   }
 
@@ -155,8 +158,12 @@ function renderRun(
     typeof wrapping.scope === 'function'
       ? wrapping.scope({ reference, ...placement })
       : (wrapping.scope ?? {});
-  const children = renderItems(run.items, shared, placement, ungrouped);
-  if (isUnwrapped(result.wrapper)) return <Fragment key={key}>{children}</Fragment>;
+  if (isUnwrapped(result.wrapper)) {
+    const children = renderItems(run.items, shared, placement, ungrouped);
+    return <Fragment key={key}>{children}</Fragment>;
+  }
+  const inside: RenderShared = { ...shared, wrapped: withKey(shared.wrapped, run.key) };
+  const children = renderItems(run.items, inside, placement, ungrouped);
 
   const tracking: ExperienceTrackingOptions = RUN_KINDS_WITH_TRACKING.has(reference.kind)
     ? {
@@ -174,6 +181,10 @@ function renderRun(
     children,
     key
   );
+}
+
+function withKey(keys: ReadonlySet<string> | undefined, key: string): ReadonlySet<string> {
+  return new Set(keys).add(key);
 }
 
 function definedTracking(result: ScopeResult): ExperienceTrackingOptions {
@@ -200,8 +211,10 @@ function NodeRenderer({
   onDiagnostic,
   onNodeRoot,
   wrapping,
+  wrapped,
 }: NodeRendererProps): ReactNode {
   const shared: RenderShared = {
+    wrapped,
     config,
     renderUnknown,
     renderError,
@@ -209,24 +222,32 @@ function NodeRenderer({
     onNodeRoot,
     wrapping,
   };
-  const rendered = renderBare(node, shared);
-  if (!wrapping?.enabled || rendered === null) return rendered;
+  if (!wrapping?.enabled) return renderBare(node, shared, []);
 
   // The node's own node-backed reference: the root of its chain whose record has a `nodeId`.
   const records = wrapping.attribution?.references ?? {};
   const ownKey = node.attribution?.roots.find((key) => hasNodeId(records[key]));
   const own: ReferenceAttribution | undefined = ownKey === undefined ? undefined : records[ownKey];
-  if (!own) return rendered;
 
-  const context = { registration: node.registration, ...placement };
-  const fromComponent: ComponentWrapperConfig | undefined = wrapping.component;
-  const result = typeof fromComponent === 'function' ? fromComponent(context) : fromComponent;
-  // Each level replaces the lower ones whole: result, then registration, then the default.
-  const wrapper: ReferenceWrapperConfig | undefined =
-    result?.wrapper !== undefined
-      ? result.wrapper
-      : readRegistrationWrapperSettings(node, config).wrapper;
-  if (isUnwrapped(wrapper)) return rendered;
+  let wrapper: ReferenceWrapperConfig | undefined;
+  if (own) {
+    const context = { registration: node.registration, ...placement };
+    const fromComponent: ComponentWrapperConfig | undefined = wrapping.component;
+    const result = typeof fromComponent === 'function' ? fromComponent(context) : fromComponent;
+    // Each level replaces the lower ones whole: result, then registration, then the default.
+    wrapper =
+      result?.wrapper !== undefined
+        ? result.wrapper
+        : readRegistrationWrapperSettings(node, config).wrapper;
+  }
+  const ownWrapped = own !== undefined && !isUnwrapped(wrapper);
+  // A node carries the roots that have a record and that no wrapper was drawn for.
+  const carriers = (node.attribution?.roots ?? []).filter(
+    (key) =>
+      records[key] !== undefined && !shared.wrapped?.has(key) && !(ownWrapped && key === ownKey)
+  );
+  const rendered = renderBare(node, shared, carriers);
+  if (rendered === null || !ownWrapped) return rendered;
   return (wrapping.renderWrapper ?? renderWrapperElement)(
     resolveWrapperSpec(wrapper || undefined, own, referenceWrapperAttributes(own)),
     own,
@@ -234,7 +255,11 @@ function NodeRenderer({
   );
 }
 
-function renderBare(node: PortableRenderNode, shared: RenderShared): ReactNode {
+function renderBare(
+  node: PortableRenderNode,
+  shared: RenderShared,
+  carriers: readonly string[]
+): ReactNode {
   const { config, renderUnknown, renderError, onDiagnostic, onNodeRoot } = shared;
   const { kind, id } = node.registration;
   const isExperienceTemplate = kind === 'experienceTemplate';
@@ -319,6 +344,7 @@ function renderBare(node: PortableRenderNode, shared: RenderShared): ReactNode {
       renderError={renderError}
       slots={slotProps}
       onNodeRoot={onNodeRoot}
+      carriers={carriers}
     />
   );
 }

@@ -4,11 +4,14 @@
  * import it freely.
  */
 
-import type { CSSProperties, ElementType } from 'react';
+import type { CSSProperties, ElementType, ReactNode } from 'react';
 
 import type { PortableRegistration, ReferenceAttribution } from '@contentful/experiences-sdk-core';
 
-import type { ExperienceTrackingOptions } from './root-binding-types.js';
+import type {
+  ExperienceTrackingAttributes,
+  ExperienceTrackingOptions,
+} from './root-binding-types.js';
 
 /**
  * Fields placed directly on a wrapper object. They reach the wrapper in every render state.
@@ -84,8 +87,23 @@ export interface SlotRegistration {
   scope?: { wrapper?: false };
 }
 
+/** What a renderer's children function receives next to the rendered nodes. */
+export interface ExperienceRenderContext {
+  /**
+   * The plan's `data-ctfl-attribution` marker and `data-ctfl-refs` for the Experience. Spread them
+   * on the one element that bounds the plan when `wrapper={false}`. Empty when the renderer draws
+   * the plan wrapper, or when instrumentation is off.
+   */
+  readonly trackingAttributes: ExperienceTrackingAttributes;
+}
+
 /** Props that configure the wrappers, shared by the client and the server renderer. */
 export interface ReferenceWrapperOptionsProps extends ExperienceTrackingOptions {
+  /**
+   * Draws the rendered nodes inside your own element, with the plan's `trackingAttributes`
+   * (ADR option 5). Combine it with `wrapper={false}`.
+   */
+  children?: (content: ReactNode, context: ExperienceRenderContext) => ReactNode;
   /** Configures the plan wrapper, and so the Experience. `false` renders no plan wrapper. */
   wrapper?: ReferenceWrapperConfig;
   scope?: ScopeConfig;

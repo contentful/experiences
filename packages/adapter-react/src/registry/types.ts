@@ -21,7 +21,7 @@ export type { ResolveContext, ResolveToken };
 
 /**
  * The full Contentful-side payload for a single component instance, exposed
- * via `useContentfulComponent()` to any descendant of a rendered Experience
+ * via `useExperienceNode().contentful` to any descendant of a rendered Experience
  * node. Useful for custom design-property resolution outside the SDK's
  * cascade, branching by `componentId` in a generic wrapper, keying
  * analytics on `nodeId`, or rendering a raw-payload panel in preview.
@@ -71,7 +71,7 @@ export type { RenderContext };
  * receives the merged props (design + content + resolveData + slots); resolved
  * design values auto-fill matching props and are also readable via
  * `useDesignValues()`. Runtime context and raw payload come from
- * `useExperience()` / `useContentfulComponent()`.
+ * `useExperience()` / `useExperienceNode()`.
  */
 export interface ComponentConfig<
   Props extends object = Record<string, unknown>,
