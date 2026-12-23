@@ -30,8 +30,9 @@ Moving to the managed React or Next.js APIs is optional. See [What is new](#6-wh
 
 The root entry of `@contentful/experiences-react` is now the server surface. These names moved to
 `@contentful/experiences-react/client`: `ClientExperienceRenderer`, `ExperienceRenderer`,
-`useExperience`, `useContentfulComponent`, `useContentfulExperienceTemplate`, `useDesignValues` and
-`useExperiencePlan`.
+`useExperience`, `useContentfulExperienceTemplate`, `useDesignValues` and `useExperiencePlan`.
+`useContentfulComponent` is replaced by `useExperienceNode` (also from `/client`); its `contentful`
+field is the raw payload.
 
 ```tsx
 // Before
@@ -85,8 +86,8 @@ function Card({ title, ...rootProps }: { title?: string } & HTMLAttributes<HTMLE
 ```
 
 The boundary is a real DOM element even with `display: contents`. Check direct-child and positional
-CSS selectors and DOM snapshots. Use the `as` and `rootProps` props to pick a different element,
-for example `as="tbody"` inside a table. The element cannot be removed.
+CSS selectors and DOM snapshots. Use the `wrapper` prop (`wrapper={{ as: 'tbody' }}`) to pick a different element, or
+`wrapper={false}` to draw none. The standard wrapper is on by default.
 
 ### Destination selectors
 

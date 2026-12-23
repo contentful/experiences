@@ -11,8 +11,8 @@
   const contentful = getContentfulExperienceTemplate();
 </script>
 
-<main data-template-scopes>
-  {contentful?.attribution?.scopes.map((s) => s.entityId).join(',') ?? ''}
+<main data-template-keys>
+  {contentful?.attribution?.keys.join(',') ?? ''}
   {#each content ?? [] as childSnippet, index (index)}
     {@render childSnippet()}
   {/each}

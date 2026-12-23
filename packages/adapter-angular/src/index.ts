@@ -108,11 +108,12 @@ export type {
 // ─── Resolver (re-exported from render-core) ──────────────────────────────
 export { resolveExperience } from '@contentful/experiences-sdk-core';
 export {
-  getTrackingAttributes,
+  resolveExperienceTrackingAttributes,
+  TRACKING_ATTRIBUTION_ATTRIBUTE,
   TRACKING_CLICKABLE_ATTRIBUTE,
-  TRACKING_SCOPES_ATTRIBUTE,
-} from '@contentful/experiences-sdk-core';
-export type { TrackingAttributes } from '@contentful/experiences-sdk-core';
+  TRACKING_REFS_ATTRIBUTE,
+} from '@contentful/experiences-runtime';
+export type { TrackingAttributes } from '@contentful/experiences-runtime';
 export type { ResolverConfig, ResolveExperienceOptions } from '@contentful/experiences-sdk-core';
 
 // ─── Event builder (re-exported from runtime) ─────────────────────────────

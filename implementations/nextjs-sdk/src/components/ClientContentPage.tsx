@@ -13,6 +13,7 @@ import {
 import type { ContentSeed } from '../reference';
 import { useReference } from './BrowserRoot';
 import { browserRegistry } from './browser-registry';
+import { clickableFragments } from './clickable-fragments';
 import { ExperiencePresentation } from './ExperiencePresentation';
 import { Utilities, ServerUtilities, type Personalization } from './Utilities';
 import { pagesContentActionUrls } from './pages-content-action';
@@ -203,6 +204,7 @@ export function ManagedPresentation({
         <ClientExperienceRenderer
           experience={data}
           config={browserRegistry}
+          scope={clickableFragments}
           trackViews={manual ? false : undefined}
           trackHovers={manual ? false : undefined}
           trackClicks={manual ? false : undefined}

@@ -2,6 +2,7 @@ import {
   ExperienceFetchError,
   isNotFoundError,
   isPreviewSessionFetchError,
+  projectHandoffPlan,
   type ConsentInput,
   type PreviewConfig,
   type Config as NodeConfig,
@@ -15,7 +16,7 @@ import type { BrowserConfig } from '../presentation/browser-config.js';
 import type { CookieConfig } from './cookies.js';
 import type { CookieReader, RequestLike } from './request-context.js';
 import type { RequestResult } from '../presentation/request-result.js';
-import { serializeJsonForHtml, serializePlan } from '../cache/serialization.js';
+import { serializeJsonForHtml } from '../cache/serialization.js';
 
 export type { PreviewConfig } from '@contentful/experiences-node';
 export type { PreviewContext } from './preview.js';
@@ -132,6 +133,7 @@ export function serializeRequestResult<E extends FetchExperienceOptions>(
   result: ServerRequestResult<E> & { readonly experience: E },
   options: { readonly metadataKeys?: readonly string[] } = {}
 ): RequestResult<E> {
+  const browserPlan = result.plan && projectHandoffPlan(result.plan, options);
   return JSON.parse(
     serializeJsonForHtml({
       requestId: result.requestId,
@@ -139,9 +141,14 @@ export function serializeRequestResult<E extends FetchExperienceOptions>(
       experience: result.experience,
       ...(result.redirect ? { redirect: { path: result.redirect.path } } : {}),
       ...(result.notFound ? { notFound: true } : {}),
-      ...(result.plan ? { plan: serializePlan(result.plan, options) } : {}),
+      // The browser plan is the projection. It rides on the handoff; only a result that has no
+      // handoff (an ordinary preview snapshot) carries it on its own, never both.
+      ...(result.handoff
+        ? { handoff: { ...result.handoff, ...(browserPlan ? { plan: browserPlan } : {}) } }
+        : browserPlan
+          ? { plan: browserPlan }
+          : {}),
       ...(result.contentError ? { contentError: result.contentError } : {}),
-      ...(result.handoff ? { handoff: result.handoff } : {}),
       ...(result.initialPageOwner ? { initialPageOwner: result.initialPageOwner } : {}),
       ...(result.initialPagePayload ? { initialPagePayload: result.initialPagePayload } : {}),
       ...(result.preview === undefined ? {} : { preview: result.preview }),

@@ -1,24 +1,24 @@
 import {
   parseExperiencesHandoffEnvelope,
   type ExperiencesHandoff,
-  type PortableRenderPlan,
 } from '@contentful/experiences-node';
 
 // Only these SDK fields may be absent; customer records always use strict JSON copying.
 const optionals = {
   node: ['nodeId', 'attribution'],
   props: ['resolved'],
-  nodeAttribution: ['entryIds'],
-  scope: [
+  plan: ['experienceId', 'attribution'],
+  planAttribution: ['experience', 'identity'],
+  reference: [
     'entityKindId',
     'optimizationId',
-    'variantId',
     'variantIndex',
     'parentExperienceId',
     'parentVariantId',
     'entryIds',
+    'nodeId',
   ],
-  handoff: ['state', 'profileId', 'replay'],
+  handoff: ['state', 'profileId', 'replay', 'plan'],
   state: ['profile'],
   profile: ['jurisdiction'],
   session: ['id'],
@@ -44,12 +44,11 @@ const optionals = {
 const children = {
   plan: { nodes: 'nodes', attribution: 'planAttribution' },
   nodes: 'node',
-  node: { props: 'props', slots: 'slots', attribution: 'nodeAttribution' },
+  node: { props: 'props', slots: 'slots' },
   slots: 'nodes',
-  planAttribution: { scopes: 'scopes' },
-  nodeAttribution: { scopes: 'scopes', roots: 'scopes' },
-  scopes: 'scope',
-  handoff: { cache: 'cache', state: 'state', replay: 'replay' },
+  planAttribution: { references: 'references' },
+  references: 'reference',
+  handoff: { cache: 'cache', state: 'state', replay: 'replay', plan: 'plan' },
   state: { profile: 'profile' },
   profile: { location: 'location', session: 'session' },
   session: { landingPage: 'profilePage' },
@@ -117,32 +116,11 @@ function jsonData(
   }
 }
 
-/** Project browser data deliberately; server errors and metadata remain server-local by default. */
-export function serializePlan(
-  plan: PortableRenderPlan,
-  options: { readonly metadataKeys?: readonly string[] } = {}
-): PortableRenderPlan {
-  return jsonData(
-    {
-      ...(plan.experienceId === undefined ? {} : { experienceId: plan.experienceId }),
-      nodes: plan.nodes,
-      debug: plan.debug,
-      diagnostics: [],
-      metadata: Object.fromEntries(
-        (options.metadataKeys ?? [])
-          .filter((key) => Object.hasOwn(plan.metadata, key))
-          .map((key) => [key, plan.metadata[key]])
-      ),
-      ...(plan.sourceMap === undefined ? {} : { sourceMap: plan.sourceMap }),
-      ...(plan.attribution === undefined
-        ? {}
-        : { attribution: { scopes: plan.attribution.scopes } }),
-    },
-    'plan'
-  ) as PortableRenderPlan;
-}
-
-/** Preserve canonical evaluated events, continuation identity and complete profile state. */
+/**
+ * Preserve canonical evaluated events, continuation identity and complete profile state. The
+ * browser plan travels as `handoff.plan` (built by `projectHandoffPlan`), with its whole
+ * attribution: references, experience and identity.
+ */
 export function serializeHandoff(
   handoff: ExperiencesHandoff,
   scope: Pick<ExperiencesHandoff, 'spaceId' | 'environmentId'>

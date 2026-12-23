@@ -21,8 +21,9 @@ supported product usage or a cross-fetch guarantee.
 - Use per-kind `trackViews`/`trackHovers`/`trackClicks` flags: undefined inherits
   Web automatic defaults and false disables that kind while retaining attribution.
   Keep all three false in the manual-view section to preserve its all-automatic-off
-  behavior. Fragment-only card clickability belongs in a registration wrapper using
-  public node context, forwarding `data-ctfl-clickable` without extra DOM wrappers.
+  behavior. Fragment-only card clickability belongs in the renderer's `scope` function
+  (`{ clickable: true }` for `reference.kind === 'ExperienceFragment'`); the SDK's
+  Fragment wrapper carries `data-ctfl-clickable`, so registrations stay plain.
   Use a registry-bound managed root, context-based manual registration
   with SDK-normalized `onNodeRoot` data and returned cleanup, independent consent
   controls and early attempt diagnostics. Keep startup consent/profile defaults

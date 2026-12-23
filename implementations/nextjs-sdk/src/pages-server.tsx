@@ -151,6 +151,7 @@ export const getReferenceServerSideProps: GetServerSideProps<PagesReferenceProps
   if (serverOnly) {
     const opaque = { ...experiences };
     delete opaque.plan;
+    if (opaque.handoff) opaque.handoff = { ...opaque.handoff, plan: undefined };
     props.experiences = opaque;
     if (html !== undefined) props.html = html;
   } else {

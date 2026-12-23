@@ -285,10 +285,11 @@ Their props contain no SDK binding type. The template's actual `slot` is a
 collision. Registrations need no `root: { prop }`; named root bindings remain an
 optional advanced/multi-root path. The standard renderer owns the Experience
 boundary, attribution, named-slot traversal, node refs and detach cleanup; there
-are no per-node DOM wrappers or app-owned observers. A small coded-component
-registration wrapper uses public `useContentfulComponent()` context to forward
-`data-ctfl-clickable` only for Fragment roots, preserving the Web reference's card
-clickability while keeping attribution parsing outside the plain card.
+are no per-node DOM wrappers or app-owned observers. A `scope`
+function on the renderer returns `{ clickable: true }` for `ExperienceFragment`
+references only. The renderer's Fragment wrapper then carries `data-ctfl-clickable`,
+preserving the Web reference's card clickability while keeping attribution parsing
+outside the plain card and the registered components.
 
 The automatic section leaves `trackViews`, `trackHovers` and `trackClicks` undefined
 to inherit Web automatic defaults. The manual-view section sets all three to false,

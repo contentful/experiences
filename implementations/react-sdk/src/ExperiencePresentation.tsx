@@ -5,10 +5,16 @@ import {
   type ComponentErrorProps,
   type MissingComponentProps,
   type OnExperienceNodeRoot,
+  type ScopeContext,
 } from '@contentful/experiences-react/client';
 import { useCallback } from 'react';
 import type { ContentResult } from './content-loader';
 import { Experience, ExperienceRenderer } from './experiences';
+
+// Only Fragments opt into card clicks. The renderer's wrapper for the Fragment carries the
+// `data-ctfl-clickable` attribute, so no registered component has to know about it.
+const clickableFragments = ({ reference }: ScopeContext) =>
+  reference.kind === 'ExperienceFragment' ? { clickable: true } : {};
 
 function UnknownComponent({ componentId, nodeId }: MissingComponentProps) {
   return (
@@ -86,6 +92,7 @@ export function ExperiencePresentation({
               onNodeRoot={manual ? registerView : undefined}
               renderUnknown={UnknownComponent}
               renderError={RenderError}
+              scope={clickableFragments}
             />
           </>
         ) : (

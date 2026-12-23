@@ -1,12 +1,11 @@
 import {
   bindExperiencesRequest,
   createPageContext,
-  serializePlan,
   type RequestRuntime,
   type CookieReader,
   type PortableRenderPlan,
 } from '@contentful/experiences-nextjs/server';
-import type { FetchExperienceOptions } from '@contentful/experiences-node';
+import { projectHandoffPlan, type FetchExperienceOptions } from '@contentful/experiences-node';
 import type { RequestResult } from '@contentful/experiences-nextjs/app-router/client';
 
 import { getServer } from './config';
@@ -36,7 +35,7 @@ export function contentSeeds(
       requestId: result.requestId,
       routeKey: result.routeKey,
       experience: { experienceId, personalization: { events: [] } },
-      ...(plan ? { plan: serializePlan(plan) } : {}),
+      ...(plan ? { plan: projectHandoffPlan(plan) } : {}),
       ...(error ? { contentError: 'Experience content unavailable.' } : {}),
     };
   });
