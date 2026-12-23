@@ -40,6 +40,7 @@ export {
   InterceptorManager,
   resolveFlagChange,
   parseExperiencesHandoffEnvelope,
+  projectHandoffPlan,
 } from '@contentful/experiences-runtime';
 export type {
   ChangeArray,

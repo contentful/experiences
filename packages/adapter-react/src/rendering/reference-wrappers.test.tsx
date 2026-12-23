@@ -86,6 +86,33 @@ describe('reference wrappers', () => {
     expect(doc.querySelectorAll('[data-ctfl-attribution]')).toHaveLength(1);
   });
 
+  it('embeds the records in the blob for output the browser never renders again', () => {
+    const plan = adrPlan();
+    const doc = render(plan, { embedRecords: true });
+    const blob = JSON.parse(
+      doc.querySelector('[data-ctfl-attribution]')!.getAttribute('data-ctfl-attribution')!
+    );
+    expect(blob).toEqual({ identity: 'plan-id', references: plan.attribution!.references });
+    expect(Object.keys(blob.references)).toHaveLength(Object.keys(records).length);
+  });
+
+  it('embeds the records in the trackingAttributes of an integrator-drawn plan element', () => {
+    const plan = adrPlan();
+    let seen: object = {};
+    render(plan, {
+      embedRecords: true,
+      wrapper: false,
+      children: (content, { trackingAttributes }) => {
+        seen = trackingAttributes;
+        return content;
+      },
+    });
+    expect(JSON.parse(String((seen as Record<string, unknown>)['data-ctfl-attribution']))).toEqual({
+      identity: 'plan-id',
+      references: plan.attribution!.references,
+    });
+  });
+
   it('marks an identity-less plan with an empty blob', () => {
     const doc = render(makePlan([makeNode('hero', 'h', ['component-1'])], { identity: null }));
     const blob = doc
