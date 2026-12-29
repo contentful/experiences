@@ -46,14 +46,6 @@ export interface ServerExperienceRendererProps extends ReferenceWrapperOptionsPr
   renderUnknown?: RenderUnknown;
   /** Override the fallback rendered when a registered component throws. */
   renderError?: RenderError;
-  /**
-   * Put the plan's records in the `data-ctfl-attribution` blob (`{ identity?, references }`), for
-   * output the browser never renders again, such as a React Server Component. The browser may
-   * receive only that HTML. Leave it off when a Client Component renders the same plan, or when
-   * the hand-off already carries the records: the blob is then identity-only and server and
-   * client markup match.
-   */
-  embedRecords?: boolean;
 }
 
 export function ServerExperienceRenderer({
@@ -72,7 +64,6 @@ export function ServerExperienceRenderer({
   children,
   renderUnknown = MissingComponent,
   renderError = ComponentError,
-  embedRecords = false,
 }: ServerExperienceRendererProps): ReactNode {
   if (!experience) return null;
   // The only other place the instrumentation switch is read. The server never writes the store.
@@ -135,7 +126,6 @@ export function ServerExperienceRenderer({
         wrapper={wrapper}
         tracking={{ clickable, trackClicks, trackHovers, trackViews }}
         enabled={instrumented}
-        records={embedRecords}
       >
         {children
           ? children(tree, {
@@ -143,8 +133,7 @@ export function ServerExperienceRenderer({
                 experience,
                 instrumented,
                 hasPlanWrapper(instrumented, wrapper),
-                { clickable, trackClicks, trackHovers, trackViews },
-                embedRecords
+                { clickable, trackClicks, trackHovers, trackViews }
               ),
               trackingRef: noopTrackingRef,
             })

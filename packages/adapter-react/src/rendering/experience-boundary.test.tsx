@@ -24,7 +24,7 @@ function parse(html: string): Element {
 }
 
 describe('ExperienceBoundary (the plan wrapper)', () => {
-  it('renders its children under one container that carries the identity-only marker', () => {
+  it('renders its children under one container that carries the attribution blob', () => {
     const body = parse(
       renderToString(
         <ExperienceBoundary experience={experience} tracking={{}} enabled>
@@ -36,10 +36,9 @@ describe('ExperienceBoundary (the plan wrapper)', () => {
     expect(boundary.tagName).toBe('DIV');
     expect(boundary.getAttribute('style')).toBe('display:contents');
     expect(boundary.getAttribute('data-ctfl-refs')).toBe('root');
-    // The blob never carries the records; the records are written separately.
     expect(JSON.parse(boundary.getAttribute('data-ctfl-attribution')!)).toEqual({
       identity: 'home',
-      references: {},
+      references: experience.attribution!.references,
     });
     expect(boundary.children).toHaveLength(1);
     expect(boundary.firstElementChild?.tagName).toBe('ARTICLE');

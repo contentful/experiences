@@ -67,7 +67,6 @@ function ServerPresentation(props: ServerContent & { repeated?: boolean; manual?
       {props.plan && (
         <ServerExperienceRenderer
           experience={props.plan}
-          embedRecords
           scope={clickableFragments}
           config={experienceConfig}
           trackViews={props.manual ? false : undefined}

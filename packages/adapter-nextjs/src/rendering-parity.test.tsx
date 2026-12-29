@@ -91,23 +91,14 @@ describe('server and client renderers emit the same markup', () => {
     expect(server).toContain('data-ctfl-refs');
   });
 
-  it('embeds the whole attribution for a Server Component, the only other difference', () => {
-    const html = renderToString(
-      <ServerExperienceRenderer experience={plan} config={config} embedRecords />
-    );
+  it('embeds the whole attribution, so a Server Component page needs no hand-off records', () => {
+    const html = renderToString(<ServerExperienceRenderer experience={plan} config={config} />);
     const container = document.createElement('div');
     container.innerHTML = html;
     const blob = container
       .querySelector('[data-ctfl-attribution]')!
       .getAttribute('data-ctfl-attribution')!;
     expect(JSON.parse(blob)).toEqual({ identity: 'home:v', references });
-    // Identity-only elsewhere: the same markup minus the blob.
-    const identityOnly = renderToString(
-      <ServerExperienceRenderer experience={plan} config={config} />
-    );
-    const strip = (value: string) => value.replace(/ data-ctfl-attribution="[^"]*"/g, '');
-    expect(strip(html)).toBe(strip(identityOnly));
-    expect(html.length).toBeGreaterThan(identityOnly.length);
   });
 });
 

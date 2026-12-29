@@ -150,8 +150,6 @@ describe('App Router request family', () => {
     });
     expect(element?.props.experience).toBe(plan);
     expect(element?.props.wrapper).toEqual({ as: 'section' });
-    // A Server Component's HTML may be all the browser receives, so it embeds the records.
-    expect(element?.props.embedRecords).toBe(true);
     expect(element?.props).not.toHaveProperty('destinationId');
     expect(element?.props).not.toHaveProperty('path');
     expect(doubles.fetch).toHaveBeenCalledExactlyOnceWith(

@@ -74,21 +74,22 @@ describe('reference wrappers', () => {
     }
   });
 
-  it('marks the plan wrapper as the container with an identity-only blob', () => {
-    const doc = render(adrPlan());
+  it('marks the plan wrapper as the container with the identity and records blob', () => {
+    const adr = adrPlan();
+    const doc = render(adr);
     const plan = doc.querySelector('[data-ctfl-attribution]')!;
 
     expect(plan.getAttribute('data-ctfl-refs')).toBe('experience');
     expect(JSON.parse(plan.getAttribute('data-ctfl-attribution')!)).toEqual({
       identity: 'plan-id',
-      references: {},
+      references: adr.attribution!.references,
     });
     expect(doc.querySelectorAll('[data-ctfl-attribution]')).toHaveLength(1);
   });
 
-  it('embeds the records in the blob for output the browser never renders again', () => {
+  it('embeds the records in the plan wrapper blob', () => {
     const plan = adrPlan();
-    const doc = render(plan, { embedRecords: true });
+    const doc = render(plan);
     const blob = JSON.parse(
       doc.querySelector('[data-ctfl-attribution]')!.getAttribute('data-ctfl-attribution')!
     );
@@ -100,7 +101,6 @@ describe('reference wrappers', () => {
     const plan = adrPlan();
     let seen: object = {};
     render(plan, {
-      embedRecords: true,
       wrapper: false,
       children: (content, { trackingAttributes }) => {
         seen = trackingAttributes;
@@ -113,13 +113,14 @@ describe('reference wrappers', () => {
     });
   });
 
-  it('marks an identity-less plan with an empty blob', () => {
-    const doc = render(makePlan([makeNode('hero', 'h', ['component-1'])], { identity: null }));
+  it('marks an identity-less plan with a blob that has no identity', () => {
+    const plan = makePlan([makeNode('hero', 'h', ['component-1'])], { identity: null });
+    const doc = render(plan);
     const blob = doc
       .querySelector('[data-ctfl-attribution]')!
       .getAttribute('data-ctfl-attribution');
 
-    expect(JSON.parse(blob!)).toEqual({ references: {} });
+    expect(JSON.parse(blob!)).toEqual({ references: plan.attribution!.references });
   });
 
   describe('wrapper (the plan wrapper)', () => {

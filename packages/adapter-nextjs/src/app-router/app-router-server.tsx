@@ -296,20 +296,13 @@ function createAppRouterServerExperiences<
         result: browserResult(result),
       } as RequestExperienceProps);
     return result.plan ? (
-      <ServerExperienceRenderer embedRecords {...props} config={config} experience={result.plan} />
+      <ServerExperienceRenderer {...props} config={config} experience={result.plan} />
     ) : null;
   }
 
   async function Experience(props: ServerExperienceProps) {
     if (props.experience !== undefined) {
-      return (
-        <ServerExperienceRenderer
-          embedRecords
-          {...props}
-          config={config}
-          experience={props.experience}
-        />
-      );
+      return <ServerExperienceRenderer {...props} config={config} experience={props.experience} />;
     }
     assertExperienceSelector(props);
     const {
@@ -364,14 +357,7 @@ function createAppRouterServerExperiences<
         if (getRedirectError(plan.redirect.path)) return null;
         redirect(plan.redirect.path);
       }
-      return (
-        <ServerExperienceRenderer
-          embedRecords
-          {...presentation}
-          experience={plan}
-          config={config}
-        />
-      );
+      return <ServerExperienceRenderer {...presentation} experience={plan} config={config} />;
     } finally {
       request.destroy();
     }

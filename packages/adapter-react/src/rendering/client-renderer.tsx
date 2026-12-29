@@ -144,25 +144,6 @@ export function ClientExperienceRenderer({
         'A custom "wrapper.as" component must forward the ref to its HTML root for "onNodeRoot" registration.'
     );
   }, [experience, onNodeRoot, planWrapped, root]);
-  const warnedIdentity = useRef(false);
-  const untrackedExperience =
-    instrumented && !planWrapped && !!attribution?.experience && attribution.identity === undefined;
-  useEffect(() => {
-    if (
-      process.env.NODE_ENV === 'production' ||
-      warnedIdentity.current ||
-      !untrackedExperience ||
-      root.element
-    ) {
-      return;
-    }
-    warnedIdentity.current = true;
-    console.warn(
-      '[@contentful/experiences-react] The plan wrapper is not drawn ("wrapper={false}") and the plan has no ' +
-        '"experienceId", so nothing links the Experience to your element: its views, hovers and clicks will ' +
-        'not be tracked until the plan has an "experienceId".'
-    );
-  }, [untrackedExperience, root]);
   const [renderDiagnostics, setRenderDiagnostics] = useState<Error[]>([]);
   // A `setState` updater rather than the SSR renderer's plain-array push: this
   // tree stays mounted and interactive, so a component that throws well after
