@@ -5,12 +5,16 @@ import type {
   ReferenceChange,
   ExperienceReferences,
   PlanOccurrence,
+  ReferenceRecord,
   ReferenceScope,
   ResolvedReference,
 } from './types.js';
 import { parseReferenceAttribution, parseReferenceRecords } from './validate.js';
 
 const log = createScopedLogger('Experiences:References');
+
+/** Records are validated `{ ...value }` copies, so they hold whatever else the carrier sent. */
+const asRecord = (record: ReferenceAttribution): ReferenceRecord => record as ReferenceRecord;
 
 const noop = (): void => undefined;
 
@@ -244,7 +248,11 @@ export class ExperienceReferenceStore<
     for (const registration of this.elements.get(element)?.registrations ?? []) {
       const reference = this.resolve(registration);
       if (reference) {
-        resolved.push({ key: registration.key, reference, occurrence: registration.occurrence });
+        resolved.push({
+          key: registration.key,
+          reference: asRecord(reference),
+          occurrence: registration.occurrence,
+        });
       }
     }
     return resolved;
@@ -264,6 +272,24 @@ export class ExperienceReferenceStore<
     }
     this.sweepAt = Math.max(MIN_SWEEP, live.length * 2);
     return live;
+  }
+
+  listReferences(occurrence: PlanOccurrence): readonly ResolvedReference[] {
+    if (this.inert()) return [];
+    const own = this.held.get(occurrence);
+    if (!own) return [];
+    const keys = new Set(own.records.keys());
+    if (own.identity !== undefined) {
+      for (const holder of this.identities.get(own.identity) ?? []) {
+        for (const key of holder.records.keys()) keys.add(key);
+      }
+    }
+    const resolved: ResolvedReference[] = [];
+    for (const key of keys) {
+      const reference = this.resolve({ occurrence, key });
+      if (reference) resolved.push({ key, reference: asRecord(reference), occurrence });
+    }
+    return resolved;
   }
 
   subscribe(listener: (change: ReferenceChange<TElement>) => void): () => void {

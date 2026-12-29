@@ -1159,7 +1159,7 @@ stamp(buttonElement, resolveExperienceTrackingAttributes(button.attribution));
 it arrived through a hand-off from the Node SDK or through a container's attribution attribute.
 Otherwise the application sets it once from the plan. The write calls below (`forOccurrence(root)`
 with its `setPlan` and `register`, and `writeDOMReferences`) are the stable public surface. The
-registry's read side (`lookup`, `list` and `subscribe`) is described in the runtime package's
+registry's read side (`lookup`, `list`, `listReferences` and `subscribe`) is described in the runtime package's
 README.
 
 **Manual.** Register an element, or report an interaction without any element. Both go through the
