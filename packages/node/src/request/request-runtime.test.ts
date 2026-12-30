@@ -309,6 +309,57 @@ describe('request facade', () => {
   );
 
   describe('request-owned Preview Session', () => {
+    describe('optimization kill switch', () => {
+      it.each(['disableOptimization', 'disableInstrumentation'] as const)(
+        '%s: holds no profile, blocks events, and reports each call',
+        async (flag) => {
+          const onEventBlocked = vi.fn();
+          const runtime = createRuntime({ [flag]: true, onEventBlocked });
+          const request = runtime.forRequest({ consent: true, profile: { id: 'live-visitor' } });
+          expect(request.isOptimizationDisabled).toBe(true);
+          expect(request.profile).toBeUndefined();
+          expect(request.canPersistProfile).toBe(false);
+          await expect(request.page()).resolves.toEqual({ accepted: false, reason: 'disabled' });
+          await expect(
+            request.trackClick({ entityId: 'e', entityKind: 'Experience' })
+          ).resolves.toEqual({ accepted: false, reason: 'disabled' });
+          expect(onEventBlocked).toHaveBeenCalledTimes(2);
+          expect(onEventBlocked).toHaveBeenCalledWith(
+            expect.objectContaining({ reason: 'disabled', method: 'page' })
+          );
+        }
+      );
+
+      it('sends no SDK profile id and keeps an explicit one', async () => {
+        const runtime = createRuntime({ disableOptimization: true });
+        const fetch = vi.spyOn(runtime, 'fetchExperiencePayload').mockResolvedValue(payload());
+        const request = runtime.forRequest({ consent: true, profile: { id: 'live-visitor' } });
+        await request.fetchExperience({ experienceId: 'x' }, resolver);
+        expect(fetch.mock.calls[0]?.[0].personalization).toBeUndefined();
+        await request.fetchExperience(
+          { experienceId: 'x', personalization: { profileId: 'explicit' } },
+          resolver
+        );
+        expect(fetch.mock.calls[1]?.[0].personalization?.profileId).toBe('explicit');
+      });
+
+      it('never adopts a returned profile and hands off no identity or state', async () => {
+        const runtime = createRuntime({ disableOptimization: true });
+        vi.spyOn(runtime, 'fetchExperiencePayload').mockResolvedValue(payload());
+        vi.spyOn(runtime, 'resolveExperience').mockResolvedValue(emptyPlan);
+        const request = runtime.forRequest({ consent: true });
+        const result = await request.fetchExperienceForHandoff(
+          { experienceId: 'x', personalization: { profileId: 'explicit' } },
+          resolver,
+          route
+        );
+        expect(request.profile).toBeUndefined();
+        expect(result.handoff).not.toHaveProperty('profileId');
+        expect(result.handoff).not.toHaveProperty('replay');
+        expect(result.handoff).not.toHaveProperty('state');
+      });
+    });
+
     function previewFixture(configured = true) {
       const payload: ExperiencePayload = { sys: { id: 'edited', type: 'Experience' }, nodes: [] };
       const runtime = trackRuntime(

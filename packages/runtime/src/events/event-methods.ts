@@ -64,6 +64,8 @@ export interface EventApi {
 /** @internal Live policy supplied by the Node request or Web event owner. */
 export interface EventOwner {
   isActive: () => boolean;
+  /** Optimization kill switch: when true no event is built or sent. */
+  isOptimizationDisabled: () => boolean;
   getIsPreview: () => boolean;
   getEventContext?: () => UniversalEventBuilderArgs;
   getConsent: () => ConsentState;
@@ -123,6 +125,10 @@ function prepareEvent<TArgs extends UniversalEventBuilderArgs, TEvent>(
   build: (args: TArgs) => TEvent
 ): PreparedEvent<TEvent> {
   if (!owner.isActive()) return { result: { accepted: false } };
+  if (owner.isOptimizationDisabled()) {
+    owner.reportBlockedEvent({ reason: 'disabled', method, args: [args] });
+    return { result: { accepted: false, reason: 'disabled' } };
+  }
   if (owner.getIsPreview()) {
     owner.reportBlockedEvent({ reason: 'preview', method, args: [args] });
     return { result: { accepted: false, reason: 'preview' } };

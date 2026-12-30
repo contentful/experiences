@@ -40,6 +40,8 @@ export interface DirectEventBindings {
   getProfile: () => EventProfile | Pick<EventProfile, 'id'> | undefined;
   /** Fixed preview intent of the owning instance/request. */
   getIsPreview: () => boolean;
+  /** Optimization kill switch of the owning runtime; blocks every event. */
+  isOptimizationDisabled: () => boolean;
   getEventContext?: () => UniversalEventBuilderArgs;
   /** Content/request locale for Personalization; event context does not override it. */
   getLocale?: () => string | undefined;

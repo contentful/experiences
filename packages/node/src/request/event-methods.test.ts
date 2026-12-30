@@ -65,6 +65,7 @@ function createFixture(
     getLocale: () => 'en-US',
     getConsent: () => options.consent ?? {},
     getIsPreview: () => false,
+    isOptimizationDisabled: () => false,
     allowedEventTypes: options.allowedEventTypes,
     getAnalyticsOptions: () => options.analyticsOptions,
     getPersonalizationOptions: () => options.personalizationOptions,

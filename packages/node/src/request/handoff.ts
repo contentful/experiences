@@ -16,7 +16,7 @@ import type { ExperiencePayload, PortableRenderPlan } from '@contentful/experien
 import type { ContentfulExperiences } from '../sdk/contentful-experiences.js';
 import type { RequestPersonalization } from './personalization.js';
 import type { RequestRuntime } from './types.js';
-type HandoffIdentity = Pick<RequestRuntime, 'locale' | 'isPreview'> & {
+type HandoffIdentity = Pick<RequestRuntime, 'locale' | 'isPreview' | 'isOptimizationDisabled'> & {
   getProfile(): RequestRuntime['profile'];
   getRevision(): number;
   assertActive(): void;
@@ -69,7 +69,8 @@ export async function fetchHandoff(
   }
   identity.assertActive();
   const profileId = request.personalization?.profileId;
-  if (!identity.isPreview) {
+  const carriesIdentity = !identity.isPreview && !identity.isOptimizationDisabled;
+  if (carriesIdentity) {
     handoff = { ...handoff, profileId };
     if (request.personalization?.events?.length) {
       handoff = {
@@ -97,7 +98,7 @@ export async function fetchHandoff(
     assertCurrent();
     if ('redirect' in payload) return { handoff, redirect: payload.redirect };
     const returnedProfile = payload.extensions?.personalization?.profile;
-    if (!identity.isPreview && returnedProfile !== undefined) {
+    if (carriesIdentity && returnedProfile !== undefined) {
       const profile = EventProfileSchema.parse(returnedProfile);
       handoff = { ...handoff, profileId: profile.id, state: { profile } };
       if (identity.getRevision() === profileRevision) {
@@ -106,7 +107,7 @@ export async function fetchHandoff(
       }
     }
     const changes = payload.extensions?.personalization?.changes;
-    if (!identity.isPreview && changes !== undefined) {
+    if (carriesIdentity && changes !== undefined) {
       handoff = { ...handoff, state: { ...handoff.state, changes: ChangeArray.parse(changes) } };
     }
     const plan = await runtime.resolveExperience(payload, resolve);

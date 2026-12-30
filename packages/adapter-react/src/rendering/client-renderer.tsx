@@ -83,14 +83,14 @@ export function ClientExperienceRenderer({
   const planReferences = experience?.attribution?.references;
   // One render root per runtime and plan: its scope is created once and shared by every wrapper.
   const root = useMemo(
-    () => new ReferenceRoot(references, planReferences),
-    [references, planReferences]
+    () => (instrumented ? new ReferenceRoot(references, planReferences) : undefined),
+    [instrumented, references, planReferences]
   );
   // The plan wrapper's element, for the `onNodeRoot` boundary check.
   const boundary = useMemo(
     () => ({
       get current() {
-        return root.element;
+        return root?.element ?? null;
       },
     }),
     [root]
@@ -125,7 +125,7 @@ export function ClientExperienceRenderer({
   const warnedBoundary = useRef(false);
   useEffect(() => {
     if (!experience || !instrumented) return;
-    return root.scope()?.setPlan(experience);
+    return root?.scope()?.setPlan(experience);
   }, [root, experience, instrumented]);
   useEffect(() => {
     if (
@@ -134,7 +134,7 @@ export function ClientExperienceRenderer({
       !experience ||
       !onNodeRoot ||
       !planWrapped ||
-      root.element
+      root?.element
     ) {
       return;
     }

@@ -202,6 +202,11 @@ Wrap each node in your framework's error boundary, so a component that throws re
 - `plan.deliveryDiagnostics` lists upstream field-resolution errors, such as a content binding that failed to resolve. Its messages can contain private data: show a count or generic warning by default and keep the details out of logs and client payloads.
 - When `debug` is on, render a panel with the resolved plan and the collected diagnostics after the tree.
 
+### Kill switches
+
+- Read `disableInstrumentation` once, in one place in your adapter, and render no wrappers or tracking attributes when it is on. Thread the same value into server and client renders so markup matches on hydration.
+- Read the runtime's `optimizationDisabled` once, in one place. Never add a source map (`extensions.sourceMap`) or a profile id to a request yourself: the web and node SDKs own both (source map gated by instrumentation, profile by optimization). The only request-shape decision an adapter owns is the automatic `page` event, which it skips when `optimizationDisabled`; options the application passes explicitly still apply. The client picks the simple GET transport on its own when those options are absent.
+
 ### Optional
 
 - **Tracking attributes**: use `resolveExperienceTrackingAttributes` from `@contentful/experiences-web/tracking-attributes`: spread `resolveExperienceTrackingAttributes(plan.attribution)` onto each Experience container, and `resolveExperienceTrackingAttributes(node.attribution)` onto each component's outermost elements. Node scope keys resolve through the nearest Experience container; give repeated presentations of the same plan separate containers so their interactions remain independent. Attribution is present only when the fetch requests `extensions: { sourceMap: {} }`.

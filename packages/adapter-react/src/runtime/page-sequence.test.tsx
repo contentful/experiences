@@ -157,6 +157,14 @@ describe('React route request and page coordination', () => {
     );
     expect(runtime.trackCurrentPage).not.toHaveBeenCalled();
   });
+  it('adds no automatic page event to the request when optimization is disabled', async () => {
+    Object.assign(runtime, { optimizationDisabled: true });
+    await render({ fetch: true });
+    expect(runtime.fetchExperience).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(runtime.fetchExperience).mock.calls[0]?.[0]).toEqual({
+      experienceId: 'home',
+    });
+  });
   it('keeps explicit nonpage intent intact and bypasses page injection for controller-sanitized refresh', async () => {
     await render();
     const request = {
@@ -491,7 +499,7 @@ describe('React route request and page coordination', () => {
     expect(runtime.trackCurrentPage).toHaveBeenCalledTimes(2);
     expect(runtime.fetchExperience).not.toHaveBeenCalled();
   });
-  it('keeps contextual preview content live through event consent withdrawal and bypasses visitor callbacks', async () => {
+  it('keeps contextual preview content live through event consent withdrawal and leaves page refusal to the SDK', async () => {
     Object.defineProperty(runtime, 'isPreview', { value: true });
     consent.value = true;
     const pending = deferred<PortableRenderPlan>();
@@ -506,7 +514,9 @@ describe('React route request and page coordination', () => {
     });
     pending.resolve(plan);
     await expect(content).resolves.toBe(plan);
-    expect(beforeInitialPage.run).not.toHaveBeenCalled();
-    expect(runtime.trackCurrentPage).not.toHaveBeenCalled();
+    // Preview is refused by the SDK's own page tracking (see web), not by an adapter gate.
+    expect(runtime.trackCurrentPage).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ routeKey: '/' })
+    );
   });
 });

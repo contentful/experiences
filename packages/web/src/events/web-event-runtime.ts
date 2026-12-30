@@ -49,6 +49,7 @@ export abstract class WebEventRuntime<
   protected abstract readonly onEventBlocked: Config['onEventBlocked'];
   readonly #eventOwner: AnalyticsEventOwner = {
     isActive: () => !this.destroyed,
+    isOptimizationDisabled: () => this.optimizationDisabled,
     getIsPreview: () => this.isPreview,
     getConsent: () => this.getEventConsent(),
     getAllowedEventTypes: () => this.allowedEventTypes,
@@ -134,7 +135,7 @@ export abstract class WebEventRuntime<
     options: AnalyticsFlushOptions = {},
     isCurrent: () => boolean = () => true
   ): Promise<void> {
-    if (this.isPreview || !isCurrent()) return;
+    if (this.isPreview || this.optimizationDisabled || !isCurrent()) return;
     await this.analyticsQueue.flush(options);
     if (!isCurrent()) return;
     await this.personalizationQueue.flush({ force: options.force });
@@ -144,13 +145,14 @@ export abstract class WebEventRuntime<
   protected admitEvent(event: { type: string }, reportUnmapped = false): boolean {
     if (
       !this.isPreview &&
+      !this.optimizationDisabled &&
       hasEventTypeConsent(event.type, this.getEventConsent(), this.allowedEventTypes)
     )
       return true;
     const method = methodForEventType(event.type);
     if (method !== undefined || reportUnmapped) {
       this.reportBlockedEvent({
-        reason: this.isPreview ? 'preview' : 'consent',
+        reason: this.optimizationDisabled ? 'disabled' : this.isPreview ? 'preview' : 'consent',
         method: method ?? event.type,
         args: [event],
       });
@@ -187,6 +189,11 @@ export abstract class WebEventRuntime<
 
   protected getEventConsent(): ConsentState {
     return { events: consentSignal.value, persistence: persistenceConsentSignal.value };
+  }
+
+  protected skipDisabledEvent(method: string, args: readonly unknown[]): EventEmissionResult {
+    this.reportBlockedEvent({ reason: 'disabled', method, args });
+    return { accepted: false, reason: 'disabled' };
   }
 
   protected skipPreviewEvent(method: string, args: readonly unknown[]): EventEmissionResult {

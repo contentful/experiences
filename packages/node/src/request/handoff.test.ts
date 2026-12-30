@@ -56,6 +56,7 @@ function setup(policy: Pick<Config, 'allowedEventTypes' | 'onEventBlocked'> = {}
         getRevision: () => bindings.getProfileRevision!(),
         setProfile: bindings.setProfile,
         isPreview: request.isPreview,
+        isOptimizationDisabled: request.isOptimizationDisabled,
         locale: request.locale,
         assertActive,
       },

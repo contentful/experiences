@@ -182,10 +182,14 @@ describe('useManagedExperience', () => {
     expect(fetchExperience).not.toHaveBeenCalled();
   });
 
-  it('requests ordinary source maps even with automatic tracking disabled', async () => {
+  it('leaves the source map to the SDK, forwarding an explicit one untouched', async () => {
     const source = sourceSdk();
     await act(async () => root.render(content(source, { experienceId: 'home', config })));
-    expect(source.fetchExperience.mock.calls[0]?.[0].extensions).toEqual({ sourceMap: {} });
+    expect(source.fetchExperience.mock.calls[0]?.[0].extensions).toBeUndefined();
+    await act(async () =>
+      root.render(content(source, { experienceId: 'other', config, extensions: { sourceMap: {} } }))
+    );
+    expect(source.fetchExperience.mock.calls.at(-1)?.[0].extensions).toEqual({ sourceMap: {} });
   });
 
   it('suppresses automatic defaults for the Preview context while keeping errors scoped to its payload ID', async () => {
@@ -213,10 +217,7 @@ describe('useManagedExperience', () => {
     await act(async () => source.preview.emit(undefined));
     await act(async () => root.render(content(source, { experienceId: 'other', config })));
     await act(async () => result.refresh());
-    expect(source.fetchExperience.mock.calls.at(-1)?.[0]).toMatchObject({
-      locale: 'de-DE',
-      extensions: { sourceMap: {} },
-    });
+    expect(source.fetchExperience.mock.calls.at(-1)?.[0]).toMatchObject({ locale: 'de-DE' });
   });
 
   it('keeps an explicit locale authoritative across Preview owner locale changes', async () => {
