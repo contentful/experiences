@@ -45,6 +45,8 @@ import {
   type OptimizationConfig,
 } from './create-optimization-client.js';
 import { DEFAULT_EVENT_CONTEXT_LIBRARY } from '../sdk-info.js';
+import { ExperienceReferenceStore } from '../references/experience-reference-store.js';
+import type { ExperienceReferences } from '../references/types.js';
 
 export type ResolveOptions = {
   config: ResolverConfig;
@@ -184,6 +186,19 @@ export type Config = {
   optimization?: OptimizationConfig;
   resolveDefaults?: ResolveDefaults;
   eventBuilder: EventBuilderOptions;
+  /**
+   * Instrumentation kill switch, read once when the runtime is created. When true, reference store
+   * writes are inert, lookups return nothing, and renderers draw no wrappers. It also disables
+   * optimization.
+   */
+  disableInstrumentation?: boolean;
+  /**
+   * Optimization kill switch, read once when the runtime is created. Defined but not yet enforced.
+   * Once enforced it means analytics listeners never attach and tracking code paths are never
+   * followed, so tracking has no effect on the application's performance. Wrappers, attributes and
+   * the reference store keep working. Read it through `isOptimizationDisabled(config)`.
+   */
+  disableOptimization?: boolean;
 };
 
 export class ContentfulExperiences<TConfig extends Config = Config> implements ExperienceRuntime {
@@ -192,6 +207,14 @@ export class ContentfulExperiences<TConfig extends Config = Config> implements E
   readonly spaceId: string;
   readonly environmentId: string;
   readonly eventBuilder: EventBuilder;
+  /**
+   * The runtime's reference store: every write path (adapter render, `setPlan`, hand-off, DOM
+   * blob, `register`) feeds it. Created and disposed with the runtime. Plans resolved by
+   * `resolveExperience` are not written automatically. On a server, one runtime serves every
+   * request: write per-request plans only through `forOccurrence` and release them when the
+   * request ends, or the store grows for the life of the process.
+   */
+  readonly references: ExperienceReferences;
 
   readonly #locale: string | undefined;
   readonly #deliveryClient: ContentfulViewDeliveryClient;
@@ -230,6 +253,9 @@ export class ContentfulExperiences<TConfig extends Config = Config> implements E
       ...config.optimization,
     });
     this.#resolveDefaults = config.resolveDefaults ?? {};
+    this.references = new ExperienceReferenceStore({
+      disabled: config.disableInstrumentation,
+    });
 
     this.eventBuilder = new EventBuilder({
       ...config.eventBuilder,
@@ -242,6 +268,7 @@ export class ContentfulExperiences<TConfig extends Config = Config> implements E
   destroy(): void {
     if (this.#destroyed) return;
     this.#destroyed = true;
+    this.references.dispose();
   }
 
   get locale(): string | undefined {

@@ -1,5 +1,6 @@
 import { profileFixture } from '../test/fixtures/profile.js';
 import { describe, expect, it } from 'vitest';
+import type { PortableRenderPlan } from '@contentful/experiences-sdk-core';
 import EventBuilder from '../events/event-builder.js';
 import {
   assertExperiencesCacheSafety,
@@ -41,7 +42,69 @@ function privateHandoff(): ExperiencesHandoff {
   };
 }
 
+const plan: PortableRenderPlan = {
+  experienceId: 'experience',
+  nodes: [],
+  metadata: {},
+  debug: false,
+  diagnostics: [],
+};
+
 describe('Experiences handoff', () => {
+  it('round-trips a plan through JSON in every cache scope', () => {
+    for (const cache of [
+      { scope: 'private-request' as const },
+      { scope: 'public-permutation' as const, key: 'safe-key' },
+      { scope: 'static' as const },
+    ]) {
+      const handoff = createExperiencesHandoff({ ...scope, cache, plan });
+      expect(parseExperiencesHandoff(JSON.parse(JSON.stringify(handoff)), scope)).toEqual(handoff);
+    }
+    expect(
+      parseExperiencesHandoffEnvelope({ ...scope, cache: { scope: 'static' }, plan }).plan
+    ).toEqual(plan);
+  });
+
+  it.each(['x', {}, null])('rejects the invalid plan %j', (invalid) => {
+    expect(() =>
+      parseExperiencesHandoff({ ...scope, cache: { scope: 'static' }, plan: invalid })
+    ).toThrow();
+  });
+
+  it('rejects plan.personalization in any cache scope', () => {
+    const withProfile = {
+      ...scope,
+      cache: { scope: 'private-request' as const },
+      plan: { ...plan, personalization: { profile: profileFixture('profile-1') } },
+    };
+    expect(getExperiencesCacheSafetyWarnings(withProfile)).toEqual([
+      expect.objectContaining({
+        code: 'plan-private-data-in-handoff',
+        path: ['plan', 'personalization'],
+      }),
+    ]);
+    expect(() => assertExperiencesCacheSafety(withProfile)).toThrow('must not carry');
+    expect(() => parseExperiencesHandoff(JSON.parse(JSON.stringify(withProfile)))).toThrow(
+      'must not carry'
+    );
+    expect(() => createExperiencesHandoff({ ...withProfile, cache: { scope: 'static' } })).toThrow(
+      'must not carry'
+    );
+  });
+
+  it.each([
+    ['deliveryDiagnostics', { deliveryDiagnostics: [] }],
+    ['sourceMap', { sourceMap: {} }],
+    ['diagnostics', { diagnostics: [new Error('x')] }],
+  ])('rejects a handoff plan carrying %s', (field, leak) => {
+    const leaky = {
+      ...scope,
+      cache: { scope: 'static' as const },
+      plan: { ...plan, ...leak } as unknown as typeof plan,
+    };
+    expect(getExperiencesCacheSafetyWarnings(leaky).map((w) => w.path)).toEqual([['plan', field]]);
+  });
+
   it('creates and parses the same scoped, prepared event bodies through JSON', () => {
     const handoff = createExperiencesHandoff(privateHandoff());
     const received = parseExperiencesHandoff(JSON.parse(JSON.stringify(handoff)), scope);

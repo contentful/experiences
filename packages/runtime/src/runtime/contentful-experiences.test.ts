@@ -523,4 +523,35 @@ describe('ContentfulExperiences', () => {
     );
     expect(runtime.eventBuilder.getLocale()).toBe('de-DE');
   });
+  describe('reference store', () => {
+    const baseConfig = {
+      spaceId: 'space',
+      environmentId: 'env',
+      delivery: { accessToken: 'delivery' },
+      eventBuilder: { channel: 'server' as const },
+    };
+    const slot = { key: 'k', kind: 'Slot' as const, id: 'content' };
+
+    it('is owned per runtime and disposed with it', () => {
+      const runtime = createRuntime(baseConfig);
+      const other = createRuntime(baseConfig);
+      const element = {};
+      expect(runtime.references).not.toBe(other.references);
+      runtime.references.forOccurrence({}).register(element, slot);
+      expect(runtime.references.lookup(element)).toHaveLength(1);
+      expect(other.references.lookup(element)).toHaveLength(0);
+      runtime.destroy();
+      expect(runtime.references.lookup(element)).toEqual([]);
+    });
+
+    it.each([
+      ['disableInstrumentation', 0],
+      ['disableOptimization', 1],
+    ] as const)('%s leaves %d records resolvable', (flag, expected) => {
+      const runtime = createRuntime({ ...baseConfig, [flag]: true });
+      const element = {};
+      runtime.references.forOccurrence({}).register(element, slot);
+      expect(runtime.references.lookup(element)).toHaveLength(expected);
+    });
+  });
 });
