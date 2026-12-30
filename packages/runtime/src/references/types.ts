@@ -31,10 +31,20 @@ export type TrackingAttributionInput = PlanAttribution | NodeAttribution | Refer
  */
 export type PlanOccurrence = object;
 
-/** A reference resolved for an element: the key, its whole record, and the occurrence it belongs to. */
+/**
+ * A record as readers see it: whole, read-only, and open. Fields core adds later, and fields a
+ * carrier added, pass through the validator, so they are readable here without a cast. The
+ * declared fields keep their types and narrow on `kind`. The store shares one object between
+ * every reader, so treat it as read-only.
+ */
+export type ReferenceRecord = Readonly<ReferenceAttribution> & {
+  readonly [field: string]: unknown;
+};
+
+/** A reference resolved for an element or an occurrence: the key, its whole record, and the occurrence. */
 export interface ResolvedReference {
   readonly key: string;
-  readonly reference: ReferenceAttribution;
+  readonly reference: ReferenceRecord;
   readonly occurrence: PlanOccurrence;
 }
 
@@ -87,6 +97,14 @@ export interface ExperienceReferences<TElement extends object = object> {
   writeDOMReferences(element: TElement, input: DOMReferenceInput): () => void;
   /** The references an element resolves to, in the order the element lists them. */
   lookup(element: TElement): readonly ResolvedReference[];
+  /**
+   * Every reference the occurrence resolves, whole and in plan order: its own records, then those
+   * shared through its plan identity (its own wins on a repeated key). It includes references no
+   * element carries, such as a slot rendered with `wrapper={false}`. Empty once the occurrence is
+   * released, when instrumentation is disabled, or after `dispose`. Records written only through
+   * `register`, with no plan, are reachable through `lookup`, not here.
+   */
+  listReferences(occurrence: PlanOccurrence): readonly ResolvedReference[];
   /**
    * Coarse: one call per effective change to what `lookup` can return. That is a plan write or
    * release, or an element link or unlink. No-ops (an identical blob, a repeated link) do not fire.

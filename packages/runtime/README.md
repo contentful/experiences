@@ -258,10 +258,28 @@ Write side:
 Read side:
 
 - `lookup(element)` returns the references an element resolves to, in the order the element lists them. It resolves at read time, so write order does not matter.
+- `listReferences(occurrence)` returns every reference of one plan occurrence (the container element on the DOM path, the root passed to `forOccurrence` on the reference path), including ones no element carries, such as a slot with no wrapper. Each entry is `{ key, reference, occurrence }`.
 - `list()` returns the elements that currently hold at least one link, whether linked through an attribute or through `register`. Use it to catch up when you subscribe after elements were linked. The store holds elements weakly, so `list()` never keeps one alive. Dead handles are dropped when `list()` runs and as links accumulate.
 - `subscribe(listener)` returns an unsubscribe function. The listener receives `{ linked, unlinked }`: the elements that went from no links to at least one, and from at least one link to none, since the last notification. An element linked and unlinked inside one `batch` appears in neither. Changes that do not alter the set of linked elements, such as a plan write, pass empty arrays, and the consumer re-reads through `lookup`. No-ops, such as an identical blob or a repeated link, do not notify. A throwing listener does not affect the others.
 
 A consumer that observes linked elements subscribes first, then seeds itself from `list()`, then applies each `{ linked, unlinked }` change. Every notification passes the same change object to all listeners. Treat it as read-only.
+
+```ts
+const unsubscribe = experiences.references.subscribe(() => {
+  for (const { key, reference } of experiences.references.listReferences(root)) {
+    if (reference.kind === 'Component') console.log(key, reference.nodeId, reference.entryIds);
+  }
+});
+```
+
+`disableInstrumentation` makes every read return nothing and every write a no-op. `disableOptimization` does not affect the registry.
+
+**The record schema is the contract for every carrier** (the attribution blob, the hand-off plan
+and `register`). A record is a plain, open object: `key`, `kind` and `id` are required, Experience
+and Fragment records also carry `entityId` and `variantId`, and every other field passes through
+the validator unchanged. Readers receive `ReferenceRecord`, which keeps the declared fields typed
+and allows the rest, so a field added later is readable without a cast. Ignore the fields you do
+not know. Records are shared between readers, so treat them as read-only.
 
 ## Shared handoff primitives
 

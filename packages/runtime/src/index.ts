@@ -164,6 +164,7 @@ export type {
   ReferenceChange,
   ReferenceScope,
   PlanLike,
+  ReferenceRecord,
   ResolvedReference,
   TrackingAttributes,
   TrackingAttributionInput,

@@ -214,6 +214,67 @@ describe('ExperienceReferenceStore', () => {
     expect(keys(store, el)).toEqual(['e']);
   });
 
+  describe('list', () => {
+    const listKeys = (occurrence: object): string[] =>
+      store.listReferences(occurrence).map((r) => r.key);
+
+    it('returns every record the occurrence holds, including ones no element carries', () => {
+      const occurrence = {};
+      store.forOccurrence(occurrence).setPlan({ attribution: attribution('id') });
+      expect(listKeys(occurrence)).toEqual(['e', 's']);
+      expect(store.listReferences(occurrence)[0]).toEqual({ key: 'e', reference: exp, occurrence });
+    });
+
+    it('resolves a container through its blob, and through the identity a hand-off shares', () => {
+      const container = {};
+      store.setPlan({ attribution: attribution('id') });
+      store.writeDOMReferences(
+        {},
+        {
+          refs: 'e',
+          container,
+          attribution: blob({ identity: 'id' }),
+        }
+      );
+      expect(listKeys(container)).toEqual(['e', 's']);
+    });
+
+    it('keeps two occurrences of one plan apart', () => {
+      const [a, b] = [{}, {}];
+      store.forOccurrence(a).setPlan({ attribution: attribution('id') });
+      store.forOccurrence(b).setPlan({ attribution: attribution('id') });
+      expect(store.listReferences(a).every((r) => r.occurrence === a)).toBe(true);
+      expect(store.listReferences(b).every((r) => r.occurrence === b)).toBe(true);
+    });
+
+    it('is empty after release, for an unknown occurrence, and after dispose', () => {
+      const occurrence = {};
+      const release = store.forOccurrence(occurrence).setPlan({ attribution: attribution('id') });
+      expect(store.listReferences({})).toEqual([]);
+      release();
+      expect(store.listReferences(occurrence)).toEqual([]);
+      store.forOccurrence(occurrence).setPlan({ attribution: attribution('id') });
+      store.dispose();
+      expect(store.listReferences(occurrence)).toEqual([]);
+    });
+
+    it('is empty when instrumentation is disabled', () => {
+      const off = new ExperienceReferenceStore({ disabled: true });
+      const occurrence = {};
+      off.forOccurrence(occurrence).setPlan({ attribution: attribution('id') });
+      expect(off.listReferences(occurrence)).toEqual([]);
+    });
+
+    it('passes unknown fields through, readable without a cast', () => {
+      const occurrence = {};
+      const extra = { ...slot, future: { a: 1 } };
+      store.forOccurrence(occurrence).setPlan({
+        attribution: { references: { s: extra as typeof slot }, experience: undefined },
+      } as never);
+      expect(store.listReferences(occurrence)[0]!.reference.future).toEqual({ a: 1 });
+    });
+  });
+
   it('dispose clears state and makes later writes inert', () => {
     const el = {};
     const listener = vi.fn();
