@@ -80,7 +80,7 @@ describe('ServerExperienceRenderer', () => {
     );
     expect(productionHtml).not.toContain('data-experiences-missing');
     expect(productionHtml).toBe(
-      '<div data-ctfl-attribution="{&quot;scopes&quot;:{}}" style="display:contents"><div></div></div>'
+      '<div style="display:contents" data-ctfl-attribution="{&quot;references&quot;:{}}"><div></div></div>'
     );
 
     warn.mockRestore();

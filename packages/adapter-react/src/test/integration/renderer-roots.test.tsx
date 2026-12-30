@@ -80,19 +80,22 @@ describe('standard attributed Experience rendering', () => {
       )
     );
     const article = container.querySelector('article')!;
-    expect(article.getAttribute('data-ctfl-scopes')).toBe(
-      experience.nodes[0]!.attribution!.roots[0]!.key
+    const planWrapper = container.firstElementChild!;
+    // The tracking props stamp the plan wrapper. The node's wrapper carries only its reference.
+    expect(planWrapper.getAttribute('data-ctfl-track-views')).toBe('false');
+    expect(planWrapper.getAttribute('data-ctfl-track-clicks')).toBe('true');
+    expect(planWrapper.getAttribute('data-ctfl-track-hovers')).toBe('true');
+    expect(planWrapper.getAttribute('data-ctfl-clickable')).toBe('true');
+    expect(article.parentElement!.getAttribute('data-ctfl-refs')).toBe(
+      experience.nodes[0]!.attribution!.roots[0]!
     );
-    expect(article.getAttribute('data-ctfl-track-views')).toBe('false');
-    expect(article.getAttribute('data-ctfl-track-clicks')).toBe('true');
-    expect(article.getAttribute('data-ctfl-track-hovers')).toBe('true');
-    expect(article.getAttribute('data-ctfl-clickable')).toBe('true');
+    expect(article.hasAttribute('data-ctfl-refs')).toBe(false);
     expect(callback).toHaveBeenCalledTimes(1);
     expect(warn).not.toHaveBeenCalled();
-    expect(callback.mock.calls[0]![0].data).toBe(experience.nodes[0]!.attribution!.roots.at(-1));
-    expect(
-      JSON.parse(container.firstElementChild!.getAttribute('data-ctfl-attribution')!).scopes
-    ).not.toEqual({});
+    const lastRoot = experience.nodes[0]!.attribution!.roots.at(-1)!;
+    expect(callback.mock.calls[0]![0].data).toBe(experience.attribution!.references[lastRoot]);
+    // The marker carries the identity, never the records.
+    expect(JSON.parse(planWrapper.getAttribute('data-ctfl-attribution')!).references).toEqual({});
   });
   it('re-registers changed registration defaults while keeping equivalent traversal snapshots stable', async () => {
     const experience = await plan();
@@ -137,7 +140,7 @@ describe('standard attributed Experience rendering', () => {
     expect(cleanup).toHaveBeenCalledTimes(1);
   });
 
-  it('supplies one boundary and attributes actual component roots without node wrappers', async () => {
+  it('supplies one plan wrapper and one wrapper per node-backed reference', async () => {
     const experience = await plan();
     const container = document.createElement('div');
     container.innerHTML = renderToString(
@@ -146,21 +149,29 @@ describe('standard attributed Experience rendering', () => {
     const boundary = container.firstElementChild!;
     expect(boundary.tagName).toBe('DIV');
     expect(boundary.getAttribute('style')).toBe('display:contents');
-    expect(JSON.parse(boundary.getAttribute('data-ctfl-attribution')!).scopes).toHaveProperty(
-      Object.keys(experience.attribution!.scopes)[0]!
-    );
+    expect(JSON.parse(boundary.getAttribute('data-ctfl-attribution')!)).toEqual({
+      identity: experience.attribution!.identity,
+      references: {},
+    });
+    expect(boundary.getAttribute('data-ctfl-refs')).toBe(experience.attribution!.experience);
     expect(boundary.children).toHaveLength(1);
-    expect(boundary.firstElementChild?.tagName).toBe('ARTICLE');
-    expect(boundary.firstElementChild?.getAttribute('data-ctfl-scopes')).toBe(
-      experience.nodes[0]!.attribution!.roots[0]!.key
+    const wrapper = boundary.firstElementChild!;
+    expect(wrapper.tagName).toBe('DIV');
+    expect(wrapper.getAttribute('data-ctfl-refs')).toBe(
+      experience.nodes[0]!.attribution!.roots[0]!
     );
+    expect(wrapper.firstElementChild?.tagName).toBe('ARTICLE');
   });
 
-  it('hydrates the same attributes and changes supplied plans without stale scopes', async () => {
+  it('hydrates the same attributes and changes supplied plans without stale references', async () => {
     const experience = await plan();
     const plain = await plan(false);
     const html = renderToString(
-      <ServerExperienceRenderer experience={experience} config={config} as="section" />
+      <ServerExperienceRenderer
+        experience={experience}
+        config={config}
+        wrapper={{ as: 'section' }}
+      />
     );
     const container = document.createElement('div');
     document.body.append(container);
@@ -170,7 +181,11 @@ describe('standard attributed Experience rendering', () => {
       roots.push(
         hydrateRoot(
           container,
-          <ClientExperienceRenderer experience={experience} config={config} as="section" />,
+          <ClientExperienceRenderer
+            experience={experience}
+            config={config}
+            wrapper={{ as: 'section' }}
+          />,
           { onRecoverableError: recoverable }
         )
       )
@@ -178,12 +193,14 @@ describe('standard attributed Experience rendering', () => {
     expect(recoverable).not.toHaveBeenCalled();
     expect(container.innerHTML).toBe(html);
     await act(async () =>
-      roots[0]!.render(<ClientExperienceRenderer experience={plain} config={config} as="section" />)
+      roots[0]!.render(
+        <ClientExperienceRenderer experience={plain} config={config} wrapper={{ as: 'section' }} />
+      )
     );
-    expect(container.querySelector('[data-ctfl-scopes]')).toBeNull();
+    expect(container.querySelector('[data-ctfl-refs]')).toBeNull();
     expect(
       JSON.parse(container.querySelector('section')!.getAttribute('data-ctfl-attribution')!)
-    ).toEqual({ scopes: {} });
+    ).toEqual({ references: {} });
   });
 
   it('provides ready-to-use manual data and releases roots when the callback is removed', async () => {
@@ -217,11 +234,14 @@ describe('standard attributed Experience rendering', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]!.element).toBe(container.querySelector('article'));
     expect(calls[0]!.attribution).toBe(experience.nodes[0]!.attribution);
-    expect(container.querySelector('article')?.getAttribute('data-ctfl-scopes')).toBe(
-      experience.nodes[0]!.attribution!.roots[0]!.key
+    expect(container.querySelector('article')?.parentElement?.getAttribute('data-ctfl-refs')).toBe(
+      experience.nodes[0]!.attribution!.roots[0]!
     );
-    expect(container.querySelector('article')?.getAttribute('data-ctfl-track-views')).toBe('false');
-    expect(calls[0]!.data).toBe(experience.nodes[0]!.attribution!.roots.at(-1));
+    expect(
+      container.querySelector('[data-ctfl-attribution]')?.getAttribute('data-ctfl-track-views')
+    ).toBe('false');
+    const innermost = experience.nodes[0]!.attribution!.roots.at(-1)!;
+    expect(calls[0]!.data).toBe(experience.attribution!.references[innermost]);
     await act(async () =>
       root.render(
         <ClientExperienceRenderer experience={experience} config={boundConfig} trackViews={false} />
@@ -230,7 +250,7 @@ describe('standard attributed Experience rendering', () => {
     expect(cleanup).toHaveBeenCalledTimes(1);
     expect(calls).toHaveLength(1);
   });
-  it('makes repeated plans distinct DOM presentations while preserving delivered scope keys', async () => {
+  it('makes repeated plans distinct DOM presentations while preserving delivered reference keys', async () => {
     const experience = await plan();
     const container = document.createElement('div');
     container.innerHTML = renderToString(
@@ -242,9 +262,10 @@ describe('standard attributed Experience rendering', () => {
     const boundaries = container.querySelectorAll('[data-ctfl-attribution]');
     expect(boundaries).toHaveLength(2);
     expect(boundaries[0]).not.toBe(boundaries[1]);
-    expect(boundaries[0]!.querySelector('article')?.getAttribute('data-ctfl-scopes')).toBe(
-      boundaries[1]!.querySelector('article')?.getAttribute('data-ctfl-scopes')
-    );
+    const nodeRefs = (boundary: Element) =>
+      boundary.querySelector('article')?.parentElement?.getAttribute('data-ctfl-refs');
+    expect(nodeRefs(boundaries[0]!)).toBeTruthy();
+    expect(nodeRefs(boundaries[0]!)).toBe(nodeRefs(boundaries[1]!));
   });
 
   it('uses an empty inner boundary so a plan without attribution cannot borrow an ancestor', async () => {
@@ -264,9 +285,9 @@ describe('standard attributed Experience rendering', () => {
     const boundaries = container.querySelectorAll('[data-ctfl-attribution]');
     expect(boundaries).toHaveLength(2);
     expect(JSON.parse(boundaries[1]!.getAttribute('data-ctfl-attribution')!)).toEqual({
-      scopes: {},
+      references: {},
     });
-    expect(boundaries[1]!.querySelector('[data-ctfl-scopes]')).toBeNull();
+    expect(boundaries[1]!.querySelector('[data-ctfl-refs]')).toBeNull();
   });
 
   it('binds a customer-owned table root without a layout-changing wrapper', async () => {
@@ -285,8 +306,12 @@ describe('standard attributed Experience rendering', () => {
         <ServerExperienceRenderer
           experience={experience}
           config={tableConfig}
-          as="tbody"
-          rootProps={{ style: { display: 'table-row-group' } }}
+          wrapper={{
+            as: 'tbody',
+            displayContents: false,
+            style: { display: 'table-row-group' },
+          }}
+          component={{ wrapper: false }}
         />
       </table>
     );
@@ -295,9 +320,7 @@ describe('standard attributed Experience rendering', () => {
     container.innerHTML = html;
     expect(container.querySelector('tbody')?.hasAttribute('data-ctfl-attribution')).toBe(true);
     expect(container.querySelector('tbody')?.style.display).toBe('table-row-group');
-    expect(container.querySelector('tr')?.getAttribute('data-ctfl-scopes')).toBe(
-      experience.nodes[0]!.attribution!.roots[0]!.key
-    );
+    expect(container.querySelector('tbody > tr')).not.toBeNull();
     expect(html).not.toContain('<div');
   });
   it('forwards a custom renderError through the client renderer with the failing component identity', async () => {
@@ -415,7 +438,7 @@ describe('provider-owned manual root registration', () => {
       expect(initialElement).not.toBeNull();
       expect(view.container.querySelector('article')).toBe(initialElement);
       const element = initialElement!;
-      const data = plan.nodes[0]!.attribution!.roots.at(-1);
+      const data = plan.attribution!.references[plan.nodes[0]!.attribution!.roots.at(-1)!];
       expect(data).toBeDefined();
       expect(runtime.tracking.enableElement).toHaveBeenCalledExactlyOnceWith('views', element, {
         data,

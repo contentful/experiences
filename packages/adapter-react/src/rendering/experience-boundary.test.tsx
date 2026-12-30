@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/* global DOMParser */
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { PortableRenderPlan } from '@contentful/experiences-sdk-core';
@@ -10,91 +11,114 @@ const experience: PortableRenderPlan = {
   debug: false,
   diagnostics: [],
   attribution: {
-    scopes: { root: { key: 'root', entityId: 'home', entityKind: 'Experience', variantIndex: 0 } },
+    identity: 'home',
+    experience: 'root',
+    references: {
+      root: { key: 'root', kind: 'Experience', id: 'home', entityId: 'home', variantId: 'v' },
+    },
   },
 };
 
-describe('ExperienceBoundary', () => {
-  it('renders its children under one attributed default container', () => {
-    const container = document.createElement('div');
-    container.innerHTML = renderToString(
-      <ExperienceBoundary experience={experience}>
-        <article>content</article>
-      </ExperienceBoundary>
+function parse(html: string): Element {
+  return new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').body;
+}
+
+describe('ExperienceBoundary (the plan wrapper)', () => {
+  it('renders its children under one container that carries the identity-only marker', () => {
+    const body = parse(
+      renderToString(
+        <ExperienceBoundary experience={experience} tracking={{}} enabled>
+          <article>content</article>
+        </ExperienceBoundary>
+      )
     );
-    const boundary = container.firstElementChild!;
+    const boundary = body.firstElementChild!;
     expect(boundary.tagName).toBe('DIV');
     expect(boundary.getAttribute('style')).toBe('display:contents');
-    expect(JSON.parse(boundary.getAttribute('data-ctfl-attribution')!).scopes).toHaveProperty(
-      'root'
-    );
+    expect(boundary.getAttribute('data-ctfl-refs')).toBe('root');
+    // The blob never carries the records; the records are written separately.
+    expect(JSON.parse(boundary.getAttribute('data-ctfl-attribution')!)).toEqual({
+      identity: 'home',
+      references: {},
+    });
     expect(boundary.children).toHaveLength(1);
     expect(boundary.firstElementChild?.tagName).toBe('ARTICLE');
   });
 
   it('makes repeated plans distinct DOM boundaries', () => {
-    const container = document.createElement('div');
-    container.innerHTML = renderToString(
-      <>
-        <ExperienceBoundary experience={experience}>
-          <article />
-        </ExperienceBoundary>
-        <ExperienceBoundary experience={experience}>
-          <article />
-        </ExperienceBoundary>
-      </>
+    const body = parse(
+      renderToString(
+        <>
+          <ExperienceBoundary experience={experience} tracking={{}} enabled>
+            <article />
+          </ExperienceBoundary>
+          <ExperienceBoundary experience={experience} tracking={{}} enabled>
+            <article />
+          </ExperienceBoundary>
+        </>
+      )
     );
-    const boundaries = container.querySelectorAll('[data-ctfl-attribution]');
+    const boundaries = body.querySelectorAll('[data-ctfl-attribution]');
     expect(boundaries).toHaveLength(2);
     expect(boundaries[0]).not.toBe(boundaries[1]);
-    expect(boundaries[0]!.getAttribute('data-ctfl-attribution')).toBe(
-      boundaries[1]!.getAttribute('data-ctfl-attribution')
-    );
   });
 
-  it('emits an empty inner boundary when its plan lacks attribution', () => {
-    const container = document.createElement('div');
-    container.innerHTML = renderToString(
-      <ExperienceBoundary experience={experience}>
-        <ExperienceBoundary experience={{ ...experience, attribution: undefined }}>
-          <article />
+  it('keeps a nested plan that lacks attribution a boundary of its own, with an empty marker', () => {
+    const body = parse(
+      renderToString(
+        <ExperienceBoundary experience={experience} tracking={{}} enabled>
+          <ExperienceBoundary
+            experience={{ ...experience, attribution: undefined }}
+            tracking={{}}
+            enabled
+          >
+            <article />
+          </ExperienceBoundary>
         </ExperienceBoundary>
-      </ExperienceBoundary>
+      )
     );
-    const boundaries = container.querySelectorAll('[data-ctfl-attribution]');
-    expect(boundaries).toHaveLength(2);
-    expect(JSON.parse(boundaries[1]!.getAttribute('data-ctfl-attribution')!)).toEqual({
-      scopes: {},
-    });
-    expect(boundaries[1]!.querySelector('[data-ctfl-scopes]')).toBeNull();
+    const inner = body.querySelectorAll('[data-ctfl-attribution]')[1]!;
+    expect(JSON.parse(inner.getAttribute('data-ctfl-attribution')!)).toEqual({ references: {} });
+    expect(inner.hasAttribute('data-ctfl-refs')).toBe(false);
   });
 
-  it('uses the requested semantic element, merges root props and preserves owned attribution', () => {
-    const html = renderToString(
-      <table>
+  it('merges the wrapper options and keeps the SDK attributes', () => {
+    const body = parse(
+      renderToString(
         <ExperienceBoundary
           experience={experience}
-          as="tbody"
-          rootProps={{
-            id: 'rows',
-            'data-ctfl-attribution': 'caller',
-            style: { display: 'table-row-group' },
-          }}
+          tracking={{}}
+          enabled
+          wrapper={
+            {
+              as: 'section',
+              id: 'plan',
+              style: { color: 'red' },
+              'data-ctfl-refs': 'x',
+            } as never
+          }
         >
-          <tr>
-            <td>row</td>
-          </tr>
+          <article />
         </ExperienceBoundary>
-      </table>
+      )
     );
-    expect(html).toMatch(/^<table><tbody /);
-    const container = document.createElement('div');
-    container.innerHTML = html;
-    expect(container.querySelector('tbody')?.id).toBe('rows');
-    expect(
-      JSON.parse(container.querySelector('tbody')!.getAttribute('data-ctfl-attribution')!).scopes
-    ).toHaveProperty('root');
-    expect(container.querySelector('tbody')?.style.display).toBe('table-row-group');
-    expect(html).not.toContain('<div');
+    const boundary = body.firstElementChild!;
+    expect(boundary.tagName).toBe('SECTION');
+    expect(boundary.id).toBe('plan');
+    expect(boundary.getAttribute('style')).toBe('display:contents;color:red');
+    expect(boundary.getAttribute('data-ctfl-refs')).toBe('root');
+  });
+
+  it('renders only its children for wrapper={false} or when instrumentation is off', () => {
+    for (const props of [{ wrapper: false as const, enabled: true }, { enabled: false }]) {
+      const body = parse(
+        renderToString(
+          <ExperienceBoundary experience={experience} tracking={{}} {...props}>
+            <article />
+          </ExperienceBoundary>
+        )
+      );
+      expect(body.innerHTML).toBe('<article></article>');
+    }
   });
 });

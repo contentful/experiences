@@ -8,6 +8,11 @@ import type {
   ResolveToken,
 } from '@contentful/experiences-sdk-core';
 
+import type {
+  ReferenceWrapperConfig,
+  SlotRegistration,
+} from '../tracking/reference-wrapper-types.js';
+
 /**
  * Re-exported for ergonomics: customer code authoring `resolveData` doesn't
  * have to dig into the core package for the context type.
@@ -68,7 +73,9 @@ export type { RenderContext };
  * `useDesignValues()`. Runtime context and raw payload come from
  * `useExperience()` / `useContentfulComponent()`.
  */
-export interface ComponentConfig<Props extends object = Record<string, unknown>> {
+export interface ComponentConfig<
+  Props extends object = Record<string, unknown>,
+> extends RegistrationWrapperSettings {
   /** Named DOM-root binding for components with multiple roots or explicit ref composition. */
   root?: { prop: string };
   /**
@@ -85,6 +92,15 @@ export interface ComponentConfig<Props extends object = Record<string, unknown>>
    * The React component to render. Receives the merged props.
    */
   component: ComponentType<Props>;
+}
+
+/**
+ * Wrapper settings every registration can carry. `wrapper` is the default for every instance of
+ * this one component, and `slots` opts a slot out of its wrapper and its Fragments' wrappers.
+ */
+export interface RegistrationWrapperSettings {
+  wrapper?: ReferenceWrapperConfig;
+  slots?: Record<string, SlotRegistration>;
 }
 
 /**
@@ -106,7 +122,9 @@ export type Registration<Props extends object = Record<string, unknown>> =
  * slots arrive as named props (a `content` slot becomes a `content` prop), so
  * there is no `children` special case.
  */
-export interface ExperienceTemplateConfig<Props extends object = Record<string, unknown>> {
+export interface ExperienceTemplateConfig<
+  Props extends object = Record<string, unknown>,
+> extends RegistrationWrapperSettings {
   /** Same root-forwarding contract as a component registration. */
   root?: { prop: string };
   /**
@@ -189,6 +207,22 @@ export function normalizeComponentRegistration<P extends object>(
     return reg as ComponentConfig<P>;
   }
   return { component: reg as ComponentType<P> };
+}
+
+/** The wrapper settings of a node's registration, or none when it is unregistered or bare. */
+export function readRegistrationWrapperSettings(
+  node: { registration: { kind: 'component' | 'experienceTemplate'; id: string } },
+  config: Config
+): RegistrationWrapperSettings {
+  const { kind, id } = node.registration;
+  const entry =
+    kind === 'experienceTemplate' ? config.experienceTemplates?.[id] : config.components[id];
+  if (!entry) return {};
+  const { wrapper, slots } =
+    kind === 'experienceTemplate'
+      ? normalizeExperienceTemplateRegistration(entry)
+      : normalizeComponentRegistration(entry);
+  return { wrapper, slots };
 }
 
 export function normalizeExperienceTemplateRegistration<P extends object>(

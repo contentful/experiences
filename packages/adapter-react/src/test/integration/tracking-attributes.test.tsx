@@ -3,8 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { resolveExperience } from '@contentful/experiences-sdk-core';
 
-import { useContentfulComponent } from '../../rendering/context';
-import { getTrackingAttributes, ServerExperienceRenderer } from '../../index';
+import { resolveExperienceTrackingAttributes, ServerExperienceRenderer } from '../../index';
 import type { Config } from '../../registry/types';
 
 const sourceMap = {
@@ -23,9 +22,9 @@ const sourceMap = {
   nodes: { n: { layers: [1, 0], scope: 0, contentProperties: [] } },
 };
 
-describe('getTrackingAttributes with a rendered component', () => {
-  it('stamps the scope keys a node roots on its outermost element', async () => {
-    const Box = () => <section {...getTrackingAttributes(useContentfulComponent()?.attribution)} />;
+describe('reference attributes on a rendered component', () => {
+  it('carries the keys a node roots on its wrapper, with no component changes', async () => {
+    const Box = () => <section />;
     const config: Config = { components: { box: Box } };
     const plan = await resolveExperience(
       {
@@ -50,7 +49,13 @@ describe('getTrackingAttributes with a rendered component', () => {
       <ServerExperienceRenderer experience={plan} config={config} />
     );
 
-    const key = Object.keys(plan.attribution!.scopes)[0]!;
-    expect(html).toContain(`data-ctfl-scopes="${key}"`);
+    const roots = plan.nodes[0]!.attribution!.roots;
+    const expected = resolveExperienceTrackingAttributes(plan.nodes[0]!.attribution)[
+      'data-ctfl-refs'
+    ];
+    expect(expected).toBe(roots.join(' '));
+    expect(html).toContain(`<div style="display:contents" data-ctfl-refs="${roots[0]}"><section>`);
+    // Component roots carry nothing themselves.
+    expect(html).toContain('<section></section>');
   });
 });

@@ -1,17 +1,19 @@
-import { getTrackingAttributes, type NodeAttribution } from '@contentful/experiences-sdk-core';
+import { resolveExperienceTrackingAttributes } from '@contentful/experiences-runtime';
+import type { NodeAttribution } from '@contentful/experiences-sdk-core';
 
 import type { ExperienceRootProps, ExperienceTrackingOptions } from './root-binding-types.js';
 
 /**
- * Port Optimization's per-kind override mapping, adapting entry metadata to XDA scopes.
- * Undefined leaves existing caller attributes and the Web SDK's defaults in control.
+ * `data-ctfl-refs` for a node's roots, plus the optimization-compatible overrides.
+ * NT-4732: the seam for unwrapped nodes. The default render path does not use it, because a node's
+ * wrapper carries its references.
  */
 export function getNodeTrackingAttributes(
   attribution: NodeAttribution | undefined,
   { clickable, trackClicks, trackHovers, trackViews }: ExperienceTrackingOptions
 ): ExperienceRootProps {
   return {
-    ...getTrackingAttributes(attribution),
+    ...resolveExperienceTrackingAttributes(attribution),
     ...(clickable === undefined
       ? {}
       : { 'data-ctfl-clickable': clickable === true ? true : undefined }),

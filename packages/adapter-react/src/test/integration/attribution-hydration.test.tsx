@@ -7,16 +7,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { resolveExperience } from '@contentful/experiences-sdk-core';
 
-import { useContentfulComponent } from '../../rendering/context';
-import { getTrackingAttributes } from '../../index';
 import { ServerExperienceRenderer } from '../../rendering/server-renderer';
 import type { Config } from '../../registry/types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 function Box() {
-  const tracking = getTrackingAttributes(useContentfulComponent()?.attribution);
-  return <section {...tracking}>content</section>;
+  return <section>content</section>;
 }
 
 const config: Config = { components: { box: Box } };
@@ -74,13 +71,16 @@ describe('hydrating a server-rendered tree that carries attribution', () => {
 
     expect(recoverable).not.toHaveBeenCalled();
     expect(consoleError).not.toHaveBeenCalled();
-    // Hydration kept the server's markup, including the stamped attribute.
+    // Hydration kept the server's markup, including the wrappers' attributes.
     expect(container.innerHTML).toBe(serverHtml);
-    const key = Object.values(plan.attribution?.scopes ?? {})[0]?.key;
-    if (key === undefined) {
-      expect(serverHtml).not.toContain('data-ctfl-scopes');
+    const references = Object.keys(plan.attribution?.references ?? {});
+    if (references.length === 0) {
+      expect(serverHtml).not.toContain('data-ctfl-refs');
     } else {
-      expect(container.querySelector('section')?.getAttribute('data-ctfl-scopes')).toBe(key);
+      const own = container.querySelector('section')!.parentElement!;
+      expect(own.getAttribute('data-ctfl-refs')).toBe(
+        plan.nodes[0]!.attribution!.roots.find((key) => key.length > 0)
+      );
     }
   });
 });
