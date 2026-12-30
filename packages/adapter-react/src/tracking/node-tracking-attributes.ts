@@ -1,17 +1,19 @@
 import { resolveExperienceTrackingAttributes } from '@contentful/experiences-runtime';
 import type { NodeAttribution } from '@contentful/experiences-sdk-core';
 
-import type { ExperienceRootProps, ExperienceTrackingOptions } from './root-binding-types.js';
+import type {
+  ExperienceTrackingAttributes,
+  ExperienceTrackingOptions,
+} from './root-binding-types.js';
 
 /**
  * `data-ctfl-refs` for a node's roots, plus the optimization-compatible overrides.
- * NT-4732: the seam for unwrapped nodes. The default render path does not use it, because a node's
- * wrapper carries its references.
+ * `useExperienceNode()` and a node's root binding use it for the references no wrapper carries.
  */
 export function getNodeTrackingAttributes(
   attribution: NodeAttribution | undefined,
   { clickable, trackClicks, trackHovers, trackViews }: ExperienceTrackingOptions
-): ExperienceRootProps {
+): ExperienceTrackingAttributes {
   return {
     ...resolveExperienceTrackingAttributes(attribution),
     ...(clickable === undefined

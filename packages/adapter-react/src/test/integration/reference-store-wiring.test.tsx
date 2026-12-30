@@ -167,6 +167,182 @@ describe('the client writes the reference store through one scope per render roo
     }
   });
 
+  describe('trackingRef: the plan element without data-ctfl attributes (wrapper={false})', () => {
+    const keysOf = (store: ExperienceReferenceStore, el: HTMLElement) =>
+      store.lookup(el).map((r) => r.key);
+
+    function tree(
+      store: ExperienceReferenceStore,
+      plan: ReturnType<typeof makePlan>,
+      host: 'main' | 'section' | null = 'main',
+      sdkConfig: Record<string, unknown> = {}
+    ) {
+      return provide(
+        runtime({ references: store }, sdkConfig),
+        <ClientExperienceRenderer experience={plan} config={config} wrapper={false}>
+          {(content, { trackingRef }) =>
+            host === 'section' ? (
+              <section ref={trackingRef}>{content}</section>
+            ) : host === 'main' ? (
+              <main ref={trackingRef}>{content}</main>
+            ) : (
+              content
+            )
+          }
+        </ClientExperienceRenderer>
+      );
+    }
+
+    it('links the element to the Experience with no attributes, even without an identity', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const store = new ExperienceReferenceStore();
+      const { container, root } = mount();
+      const plan = makePlan([], { identity: null });
+
+      await act(async () => root.render(tree(store, plan)));
+
+      const host = container.firstElementChild as HTMLElement;
+      expect(host.getAttributeNames().filter((n) => n.startsWith('data-ctfl'))).toEqual([]);
+      expect(keysOf(store, host)).toEqual(['experience']);
+      expect(warn.mock.calls.filter(([m]) => /nothing links/.test(String(m)))).toHaveLength(0);
+      expect(store.list()).toContain(host);
+    });
+
+    it('releases on unmount, and moves to a new element when the element changes', async () => {
+      const store = new ExperienceReferenceStore();
+      const { container, root } = mount();
+      const plan = makePlan([]);
+
+      await act(async () => root.render(tree(store, plan, 'main')));
+      const first = container.firstElementChild as HTMLElement;
+      await act(async () => root.render(tree(store, plan, 'section')));
+      const second = container.firstElementChild as HTMLElement;
+
+      expect(second).not.toBe(first);
+      expect(keysOf(store, first)).toEqual([]);
+      expect(keysOf(store, second)).toEqual(['experience']);
+
+      await act(async () => root.render(tree(store, plan, null)));
+      expect(keysOf(store, second)).toEqual([]);
+    });
+
+    it('follows the render root when the plan gets a new references object', async () => {
+      const forOccurrence = vi.spyOn(ExperienceReferenceStore.prototype, 'forOccurrence');
+      const store = new ExperienceReferenceStore();
+      const { container, root } = mount();
+      const first = makePlan([]);
+      const next = {
+        ...first,
+        attribution: { ...first.attribution!, references: { ...first.attribution!.references } },
+      };
+
+      await act(async () => root.render(tree(store, first)));
+      const host = container.firstElementChild as HTMLElement;
+      forOccurrence.mockClear();
+      await act(async () => root.render(tree(store, next)));
+
+      expect(container.firstElementChild).toBe(host);
+      expect(keysOf(store, host)).toEqual(['experience']);
+      // The rebuilt root writes on the element, not on a fallback occurrence.
+      expect(forOccurrence.mock.calls.length).toBeGreaterThan(0);
+      for (const [occurrence] of forOccurrence.mock.calls) expect(occurrence).toBe(host);
+    });
+
+    it('does nothing when the plan wrapper is drawn or instrumentation is off', async () => {
+      const store = new ExperienceReferenceStore();
+      const { container, root } = mount();
+      await act(async () =>
+        root.render(
+          provide(
+            runtime({ references: store }),
+            <ClientExperienceRenderer experience={makePlan([])} config={config}>
+              {(content, { trackingRef }) => <main ref={trackingRef}>{content}</main>}
+            </ClientExperienceRenderer>
+          )
+        )
+      );
+      const main = container.querySelector('main') as HTMLElement;
+      expect(keysOf(store, main)).toEqual([]);
+
+      const off = new ExperienceReferenceStore();
+      await act(async () =>
+        root.render(tree(off, makePlan([]), 'main', { disableInstrumentation: true }))
+      );
+      expect(off.list()).toEqual([]);
+    });
+
+    it('is a no-op on the server', () => {
+      const html = renderToString(
+        <ServerExperienceRenderer experience={makePlan([])} config={config} wrapper={false}>
+          {(content, { trackingRef }) => <main ref={trackingRef}>{content}</main>}
+        </ServerExperienceRenderer>
+      );
+      expect(html).toBe('<main></main>');
+    });
+  });
+
+  describe('a plan without an identity, rendered with wrapper={false}', () => {
+    const WARNING = /nothing links the Experience to your element/;
+
+    async function renderUnwrapped(
+      plan: ReturnType<typeof makePlan>,
+      options: { wrapper?: false; enabled?: boolean } = {}
+    ) {
+      const store = new ExperienceReferenceStore();
+      const { container, root } = mount();
+      const { wrapper = false as const, enabled = true } = options;
+      await act(async () =>
+        root.render(
+          provide(
+            runtime({ references: store }, enabled ? {} : { disableInstrumentation: true }),
+            <ClientExperienceRenderer experience={plan} config={config} wrapper={wrapper}>
+              {(tree, { trackingAttributes }) => <div {...trackingAttributes}>{tree}</div>}
+            </ClientExperienceRenderer>
+          )
+        )
+      );
+      return { store, container };
+    }
+
+    it('still renders, warns once, and leaves the Experience untracked', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { store, container } = await renderUnwrapped(makePlan([], { identity: null }));
+
+      const consumer = container.firstElementChild as HTMLElement;
+      expect(consumer.getAttribute('data-ctfl-attribution')).not.toBeNull();
+      expect(warn.mock.calls.filter(([m]) => WARNING.test(String(m)))).toHaveLength(1);
+
+      // What the web scanner does with the consumer's element: no identity, so no entry.
+      store.writeDOMReferences(consumer, {
+        refs: consumer.getAttribute('data-ctfl-refs'),
+        container: consumer,
+        attribution: consumer.getAttribute('data-ctfl-attribution'),
+      });
+      expect(store.lookup(consumer)).toEqual([]);
+    });
+
+    it('stays silent with an identity, with the plan wrapper drawn, or with instrumentation off', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      await renderUnwrapped(makePlan([]));
+      document.body.replaceChildren();
+      await renderUnwrapped(makePlan([], { identity: null }), { enabled: false });
+      const { container, root } = mount();
+      await act(async () =>
+        root.render(
+          provide(
+            runtime({ references: new ExperienceReferenceStore() }),
+            <ClientExperienceRenderer
+              experience={makePlan([], { identity: null })}
+              config={config}
+            />
+          )
+        )
+      );
+      expect(container.querySelector('[data-ctfl-attribution]')).not.toBeNull();
+      expect(warn.mock.calls.filter(([m]) => WARNING.test(String(m)))).toHaveLength(0);
+    });
+  });
+
   it('writes nothing on the server: not through the server renderer, not through render to string', () => {
     const store = spyStore();
     const sdk = runtime(store);

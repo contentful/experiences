@@ -11,11 +11,9 @@ export type {
 } from './rendering/client-renderer.js';
 export { ManualViewTracking } from './tracking/manual-view-tracking.js';
 export type { ManualViewTrackingProps } from './tracking/manual-view-tracking.js';
-export {
-  useExperience,
-  useContentfulComponent,
-  useContentfulExperienceTemplate,
-} from './rendering/context.js';
+export { useExperience, useContentfulExperienceTemplate } from './rendering/context.js';
+export { useExperienceNode } from './tracking/use-experience-node.js';
+export type { ExperienceNodeTracking, TrackingRef } from './tracking/use-experience-node.js';
 export { useDesignValues } from './hooks/use-design-values.js';
 export { useExperiencePlan } from './hooks/use-experience-plan.js';
 export type {
