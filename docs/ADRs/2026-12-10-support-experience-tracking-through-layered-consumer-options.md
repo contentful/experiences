@@ -1157,7 +1157,10 @@ stamp(buttonElement, resolveExperienceTrackingAttributes(button.attribution));
 
 **Plan attribution.** Both routes need the plan's attribution in the SDK. It is already there when
 it arrived through a hand-off from the Node SDK or through a container's attribution attribute.
-Otherwise the application sets it once from the plan. Names in this option are illustrative.
+Otherwise the application sets it once from the plan. The write calls below (`forOccurrence(root)`
+with its `setPlan` and `register`, and `writeDOMReferences`) are the stable public surface. The
+registry's read side (`lookup`, `list` and `subscribe`) is described in the runtime package's
+README.
 
 **Manual.** Register an element, or report an interaction without any element. Both go through the
 SDK instance. A React application gets it from `useExperiences()`. A browser application that loads
@@ -1178,10 +1181,12 @@ experiences.tracking.enableElement('views', bannerElement, { data: promoScope })
 experiences.tracking.enableElement('views', buttonElement, { data: ctaScope });
 experiences.tracking.clearElement('views', bannerElement);
 
-// Reference-based: register any element for any reference in the plan, without attributes. The
-// order of these calls does not matter, and the returned function removes the registration.
-experiences.references.setPlan(plan);
-const unregister = experiences.references.register(bannerElement, promoScope);
+// Reference-based: register any element for any reference in the plan, without attributes. Each
+// write names its plan occurrence, here the element that renders the plan. The order of these calls
+// does not matter, and each returned function removes what its call wrote.
+const occurrence = experiences.references.forOccurrence(experienceElement);
+occurrence.setPlan(plan);
+const unregister = occurrence.register(bannerElement, promoScope);
 unregister();
 
 // Element-free: the application supplies the identifiers and durations.
@@ -1223,7 +1228,7 @@ the Web SDK starts. Browser tracking needs no separate analytics runtime.
   `component={{ wrapper: false }}` turn each off independently, with
   `trackingAttributes` in the render context for the plan, as in options 1 to 3. The server
   `trackingRef` does nothing because refs do not run on the server.
-- In a hybrid application the Node SDK hands the plan's attribution to the browser, so references
+- In a hybrid application the Node SDK hands the plan, with its attribution, to the browser, so references
   resolve without waiting for hydration. A reference the browser cannot resolve is skipped quietly.
 - A `scope` function runs where the renderer runs. Props passed from a Server Component to a
   Client Component must be serializable, so the Client Component takes the object form.
