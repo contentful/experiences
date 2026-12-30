@@ -94,7 +94,7 @@ export abstract class WebStateRuntime<
     isCurrent: () => boolean,
     canApplyProfile = !this.isPreview
   ): Promise<void> {
-    if (!personalization || !isCurrent()) return;
+    if (!personalization || !isCurrent() || this.optimizationDisabled) return;
     await this.applyOptimizationDataToSignals(
       {
         ...(canApplyProfile ? { profile: EventProfileSchema.parse(personalization.profile) } : {}),
@@ -113,7 +113,8 @@ export abstract class WebStateRuntime<
     canApplyProfile: () => boolean = () => true,
     canApplyChanges: () => boolean = () => true
   ): Promise<void> {
-    if (this.destroyed) return;
+    // Kill switch: the SDK never adopts profile or changes, so state stays empty.
+    if (this.destroyed || this.optimizationDisabled) return;
     const stateRevision = this.stateRevision;
     const token = this.resetToken;
     const next = mergePersonalizationState(
@@ -183,8 +184,8 @@ export abstract class WebStateRuntime<
     const { defaults: resolvedDefaults } = resolveStatefulDefaults(defaults, {
       consent: LocalStore.consent,
       persistenceConsent: LocalStore.persistenceConsent,
-      profile: () => (this.isPreview ? undefined : LocalStore.profile),
-      changes: () => (this.isPreview ? undefined : LocalStore.changes),
+      profile: () => (this.#storageInert ? undefined : LocalStore.profile),
+      changes: () => (this.#storageInert ? undefined : LocalStore.changes),
     });
     batch(() => {
       consentSignal.value = resolvedDefaults.consent;
@@ -206,7 +207,7 @@ export abstract class WebStateRuntime<
       LocalStore.clearProfileContinuity();
       this.identity.clear();
     }
-    return !this.isPreview && persistenceConsentSignal.value === true
+    return !this.#storageInert && persistenceConsentSignal.value === true
       ? this.identity.read()
       : undefined;
   }
@@ -245,7 +246,7 @@ export abstract class WebStateRuntime<
     return effect(() => {
       const persistenceConsent = persistenceConsentSignal.value;
       LocalStore.persistenceConsent = persistenceConsent;
-      if (this.isPreview) return;
+      if (this.#storageInert) return;
       if (persistenceConsent === true) untracked(() => this.reconcileCookie(this.identity.read()));
       if (persistenceConsent === false) {
         this.identity.clear();
@@ -265,6 +266,11 @@ export abstract class WebStateRuntime<
       LocalStore.changes = changes;
       this.identity.persist(this.identity.resolve({ profileId: profile?.id, handoffId }));
     });
+  }
+
+  /** Preview and the optimization kill switch leave everything but consent storage untouched. */
+  get #storageInert(): boolean {
+    return this.isPreview || this.optimizationDisabled;
   }
 
   protected clearProfilePersistence(): void {

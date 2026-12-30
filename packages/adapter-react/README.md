@@ -735,8 +735,10 @@ them per Fragment.
 With `wrapper={false}` the plan wrapper is omitted. Set `config.disableInstrumentation`
 on the SDK (read in one place, `rendering/instrumentation.ts`) to omit every
 wrapper; `ServerExperienceRenderer` takes the same source through its optional
-`experiences` prop so server and client markup match. `disableOptimization`
-leaves the markup unchanged. The client renderer writes the runtime reference
+`experiences` prop so server and client markup match (the Next.js bound components pass it for you).
+The adapter never adds a source map itself; the web SDK requests it while instrumentation is on.
+`disableOptimization` also stops the automatic page event; options you pass explicitly still apply. `disableOptimization` alone leaves the markup
+unchanged. The client renderer writes the runtime reference
 store once per render root, registering each wrapper element and releasing it on
 unmount; the server renderer never writes it. The plan wrapper carries an
 `data-ctfl-attribution` marker (`{ identity?, references }`), so markup rendered on the server

@@ -14,6 +14,7 @@ import type {
 import type { FetchExperienceOptions, FetchResolveOptions } from '@contentful/experiences-runtime';
 import type { PortableRenderPlan } from '@contentful/experiences-sdk-core';
 import { useRuntimeContext } from './context.js';
+import { isOptimizationEnabled } from './optimization.js';
 import { RequestContext } from './request-context.js';
 import { sameValue } from '../experience/source-controller.js';
 
@@ -111,6 +112,7 @@ export function PageSequence({
           initialStarted = true;
           if (
             !runtime.isPreview &&
+            isOptimizationEnabled(runtime) &&
             !latest.current.matchingHandoff &&
             request.personalization?.events === undefined
           ) {
@@ -163,7 +165,8 @@ export function PageSequence({
   // reset, owner replacement or unmount. It never gates XDA content.
   useEffect(() => {
     const options = latest.current.beforeInitialPage;
-    if (!isLive || sdk.isPreview || !options || matchingHandoff || owner.callbackStarted) return;
+    if (!isLive) return;
+    if (!options || matchingHandoff || owner.callbackStarted) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let finish!: () => void;
@@ -217,7 +220,7 @@ export function PageSequence({
   }, [isLive, sdk, owner, matchingHandoff, beforeInitialPageEnabled]);
 
   useEffect(() => {
-    if (!isLive || sdk.isPreview || handoff) return;
+    if (!isLive || handoff) return;
     let disposed = false;
     const isCurrent = () => !disposed;
     const emitPage = () => {

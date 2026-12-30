@@ -128,31 +128,35 @@ export class ContentfulExperiences extends WebContentRuntime<
     try {
       this.allowedEventTypes = [...(allowedEventTypes ?? DEFAULT_ALLOWED_EVENT_TYPES)];
       this.onEventBlocked = onEventBlocked;
-      this.getAnonymousIdProvider =
-        getAnonymousId ??
-        (() => (persistenceConsentSignal.value === true ? LocalStore.anonymousId : undefined));
+      this.getAnonymousIdProvider = this.optimizationDisabled
+        ? () => undefined
+        : (getAnonymousId ??
+          (() => (persistenceConsentSignal.value === true ? LocalStore.anonymousId : undefined)));
       this.initializeBrowserState(defaults, locale);
       this.eventBuilder.getConsent = () => consentSignal.value;
       this.initializeIdentity(cookie);
       this.personalizationQueue = delivery =
         this.initializePersonalizationQueue(resolvedQueuePolicy);
       this.analyticsQueue = analytics = this.initializeAnalyticsQueue(resolvedQueuePolicy);
-      this.installCoreBridge();
+      if (!this.optimizationDisabled) this.installCoreBridge();
       const incoming = this.captureIncomingCookie(defaults);
       this.#initializeEffects();
       if (incoming !== undefined) this.reconcileCookie(incoming);
-      if (typeof window !== 'undefined') {
+      // Kill switch: no listeners, observers or timers are started.
+      if (!this.optimizationDisabled && typeof window !== 'undefined') {
         window.addEventListener('online', this.#handleOnline);
         window.addEventListener('offline', this.#handleOffline);
       }
       // Last-chance delivery when the page is hidden or unloaded: end in-progress views
       // and hovers so their final events are queued, then force a final attempt on both
       // queues. Only Analytics uses the Beacon API; each API keeps its own transport.
-      this.ensureInteractionTracking();
-      this.#cleanupVisibilityListener = createVisibilityChangeListener(async () => {
-        await this.#interactionTracking?.endActive();
-        await this.flushQueues({ force: true, beacon: beaconHandler });
-      });
+      if (!this.optimizationDisabled) {
+        this.ensureInteractionTracking();
+        this.#cleanupVisibilityListener = createVisibilityChangeListener(async () => {
+          await this.#interactionTracking?.endActive();
+          await this.flushQueues({ force: true, beacon: beaconHandler });
+        });
+      }
       if (this.previewOptions) {
         this.#preview = new PreviewSession(this.config, this.previewOptions, this.previewState);
         this.#preview.start();
@@ -260,7 +264,7 @@ export class ContentfulExperiences extends WebContentRuntime<
     // then end the lifetime and cancel the queue timers. The
     // Analytics request captures the live token, so it is sent, and its late result no
     // longer applies once the token reads `undefined`.
-    if (!this.isPreview) {
+    if (!this.isPreview && !this.optimizationDisabled) {
       void this.analyticsQueue.flush({ force: true }).catch((error: unknown) => {
         console.warn(
           '[@contentful/experiences] Failed to flush Analytics queue during destroy()',
@@ -301,7 +305,7 @@ export class ContentfulExperiences extends WebContentRuntime<
   }
 
   protected ensureInteractionTracking(): InteractionTracking | undefined {
-    if (this.destroyed) return undefined;
+    if (this.destroyed || this.optimizationDisabled) return undefined;
     return (this.#interactionTracking ??= createInteractionTracking(
       this,
       this.config.autoTrackEntryInteraction,
@@ -322,6 +326,7 @@ export class ContentfulExperiences extends WebContentRuntime<
     this.effects.push(this.installStateRevisionEffect());
     this.effects.push(this.installConsentEffect());
     this.effects.push(this.installPersistenceConsentEffect());
+    if (this.optimizationDisabled) return;
     this.effects.push(this.installProfilePersistenceEffect());
     this.effects.push(this.installConnectivityEffect());
     this.effects.push(this.flags.installRetryEffect());

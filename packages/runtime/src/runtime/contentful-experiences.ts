@@ -46,6 +46,7 @@ import {
 } from './create-optimization-client.js';
 import { DEFAULT_EVENT_CONTEXT_LIBRARY } from '../sdk-info.js';
 import { ExperienceReferenceStore } from '../references/experience-reference-store.js';
+import { isOptimizationDisabled } from './kill-switches.js';
 import type { ExperienceReferences } from '../references/types.js';
 
 export type ResolveOptions = {
@@ -188,15 +189,17 @@ export type Config = {
   eventBuilder: EventBuilderOptions;
   /**
    * Instrumentation kill switch, read once when the runtime is created. When true, reference store
-   * writes are inert, lookups return nothing, and renderers draw no wrappers. It also disables
-   * optimization.
+   * writes are inert, lookups return nothing, renderers draw no wrappers, and the SDK stops adding
+   * a source map to the experience requests it builds. It also disables optimization. Options the
+   * caller passes explicitly (such as `extensions.sourceMap`) still apply.
    */
   disableInstrumentation?: boolean;
   /**
-   * Optimization kill switch, read once when the runtime is created. Defined but not yet enforced.
-   * Once enforced it means analytics listeners never attach and tracking code paths are never
-   * followed, so tracking has no effect on the application's performance. Wrappers, attributes and
-   * the reference store keep working. Read it through `isOptimizationDisabled(config)`.
+   * Optimization kill switch, read once when the runtime is created. When true, `track*()` calls
+   * resolve `{ accepted: false, reason: 'disabled' }` and are reported through `onEventBlocked`,
+   * no analytics listeners, queues, observers or profile persistence are set up, and the SDK adds
+   * no profile id or automatic page events to its requests. Wrappers, attributes and the reference
+   * store keep working. Options the caller passes explicitly still apply.
    */
   disableOptimization?: boolean;
 };
@@ -216,6 +219,11 @@ export class ContentfulExperiences<TConfig extends Config = Config> implements E
    */
   readonly references: ExperienceReferences;
 
+  /** Instrumentation kill switch, resolved once at construction. */
+  readonly instrumentationDisabled: boolean;
+  /** Optimization kill switch (either switch disables it), resolved once at construction. */
+  readonly optimizationDisabled: boolean;
+
   readonly #locale: string | undefined;
   readonly #deliveryClient: ContentfulViewDeliveryClient;
   readonly #previewClient: ContentfulViewDeliveryClient | undefined;
@@ -224,6 +232,8 @@ export class ContentfulExperiences<TConfig extends Config = Config> implements E
 
   constructor(config: TConfig) {
     this.config = config;
+    this.instrumentationDisabled = config.disableInstrumentation === true;
+    this.optimizationDisabled = isOptimizationDisabled(config);
     this.spaceId = config.spaceId;
     this.environmentId = config.environmentId;
     this.#locale = config.locale;

@@ -274,6 +274,31 @@ const unsubscribe = experiences.references.subscribe(() => {
 
 `disableInstrumentation` makes every read return nothing and every write a no-op. `disableOptimization` does not affect the registry.
 
+## Kill switches
+
+`disableInstrumentation` and `disableOptimization` are read once, when the runtime is created, and
+resolved into `runtime.instrumentationDisabled` and `runtime.optimizationDisabled`. Every adapter and
+leaf SDK reads those two fields, never the config. `disableInstrumentation` implies
+`disableOptimization`.
+
+When optimization is disabled:
+
+- `identify`, `page`, `track` and every `track*()` call resolves
+  `{ accepted: false, reason: 'disabled' }` before any event is built, and is reported through
+  `onEventBlocked` and `blockedEventStream` with the reason `'disabled'`.
+- The Web SDK attaches no connectivity, visibility or interaction observers, runs no queues or timers,
+  holds no profile, flags or changes, and reads and writes no identity cookie or stored profile. Only
+  consent is still persisted.
+- The Node request holds no profile (`canPersistProfile` is `false`), and its hand-offs carry no
+  profile id, replay or state.
+- The SDK adds no profile id or automatic page event (optimization), and no source map
+  (instrumentation only), to the requests it builds; adapters add none themselves. The client then chooses the simple GET transport on its own, because transport depends on
+  whether those options are present, not on the switch. Options you pass explicitly still apply, so
+  you can still request a source map or personalization by hand.
+
+With `disableInstrumentation` also set, the reference store is inert and renderers draw no wrappers or
+`data-ctfl-*` attributes.
+
 **The record schema is the contract for every carrier** (the attribution blob, the hand-off plan
 and `register`). A record is a plain, open object: `key`, `kind` and `id` are required, Experience
 and Fragment records also carry `entityId` and `variantId`, and every other field passes through

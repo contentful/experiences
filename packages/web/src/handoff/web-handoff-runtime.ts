@@ -36,6 +36,7 @@ export abstract class WebHandoffRuntime<
   }: CurrentPageOptions): Promise<EventEmissionResult> {
     if (this.destroyed) return { accepted: false };
     if (isCurrent?.() === false) return { accepted: false };
+    if (this.optimizationDisabled) return this.skipDisabledEvent('trackCurrentPage', [routeKey]);
     if (this.isPreview) return this.skipPreviewEvent('trackCurrentPage', [routeKey]);
     requireRouteKey(routeKey);
     this.clearHandoffInitialization(routeKey);
@@ -74,6 +75,8 @@ export abstract class WebHandoffRuntime<
           parsed.plan === undefined ? () => undefined : this.references.setPlan(parsed.plan);
       });
     }
+    if (this.optimizationDisabled)
+      return this.skipDisabledEvent('hydrateAndTrackCurrentPage', [routeKey]);
     const hasPage =
       parsed.replay?.events.some(
         (event) =>
@@ -222,6 +225,8 @@ export abstract class WebHandoffRuntime<
     initialization?: HandoffInitialization
   ): Promise<EventEmissionResult> {
     if (this.destroyed) return Promise.resolve({ accepted: false });
+    if (this.optimizationDisabled)
+      return Promise.resolve(this.skipDisabledEvent('sendPreparedPersonalizationEvents', [events]));
     if (this.isPreview)
       return Promise.resolve(this.skipPreviewEvent('sendPreparedPersonalizationEvents', [events]));
     const token = this.resetToken;

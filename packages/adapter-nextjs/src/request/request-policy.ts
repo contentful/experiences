@@ -83,7 +83,11 @@ export async function loadPrimaryExperience(
   const { policy, mode, descriptor, resolveOptions, result } = resolved;
   let fetchOptions: FetchExperienceOptions = descriptor;
   let initialPagePayload: ServerRequestResult['initialPagePayload'];
-  if (descriptor.personalization?.events === undefined && !request.isPreview) {
+  if (
+    descriptor.personalization?.events === undefined &&
+    !request.isPreview &&
+    !request.isOptimizationDisabled
+  ) {
     const url = new URL(context.requestUrl);
     initialPagePayload =
       policy.pagePayload === undefined
@@ -123,7 +127,11 @@ export async function loadPrimaryExperience(
     output = { error };
   }
   if (!output.redirect && !request.isPreview && mode === 'ssr') {
-    const personalization = output.plan?.personalization;
+    // This envelope mirrors the node hand-off, so it carries no identity or state the node
+    // request refuses to hold when optimization is disabled.
+    const personalization = request.isOptimizationDisabled
+      ? undefined
+      : output.plan?.personalization;
     const profileId = personalization?.profile.id ?? request.profile?.id;
     const handoff = parseExperiencesHandoffEnvelope(
       {

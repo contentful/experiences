@@ -108,7 +108,7 @@ describe.runIf(environment === 'browser')('Web SDK in a browser', () => {
     });
   });
 
-  it('requests attribution only while an automatic interaction is enabled', async () => {
+  it('requests attribution while instrumentation is on, independent of automatic tracking', async () => {
     const runtime = createRuntime({
       autoTrackEntryInteraction: { clicks: false, views: false, hovers: false },
     });
@@ -119,18 +119,12 @@ describe.runIf(environment === 'browser')('Web SDK in a browser', () => {
     const options = { experienceId: 'controlled' };
 
     await runtime.fetchExperience(options, resolveOptions);
-    runtime.tracking.enable('clicks');
-    await runtime.fetchExperience(options, resolveOptions);
-    runtime.tracking.disable('clicks');
-    await runtime.fetchExperience(options, resolveOptions);
 
-    expect(fetch).toHaveBeenNthCalledWith(1, options, resolveOptions);
     expect(fetch).toHaveBeenNthCalledWith(
-      2,
+      1,
       { ...options, extensions: { sourceMap: {} } },
       resolveOptions
     );
-    expect(fetch).toHaveBeenNthCalledWith(3, options, resolveOptions);
     expect(options).toEqual({ experienceId: 'controlled' });
   });
 

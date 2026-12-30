@@ -545,6 +545,16 @@ describe('ContentfulExperiences', () => {
     });
 
     it.each([
+      [{}, false, false],
+      [{ disableOptimization: true }, false, true],
+      [{ disableInstrumentation: true }, true, true],
+    ] as const)('%j resolves switches once', (flags, instrumentation, optimization) => {
+      const runtime = createRuntime({ ...baseConfig, ...flags });
+      expect(runtime.instrumentationDisabled).toBe(instrumentation);
+      expect(runtime.optimizationDisabled).toBe(optimization);
+    });
+
+    it.each([
       ['disableInstrumentation', 0],
       ['disableOptimization', 1],
     ] as const)('%s leaves %d records resolvable', (flag, expected) => {

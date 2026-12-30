@@ -432,6 +432,16 @@ and serialization remain governed by the
 Content failure preserves usable server replay; same-ID Retry is ordinary event-free
 fetch and never uses handoff as content input.
 
+## Kill switches
+
+With `disableOptimization` (or `disableInstrumentation`, which implies it), a request holds no profile
+and `canPersistProfile` is `false`, so the host skips cookie writes. `isOptimizationDisabled` reports
+the state on the request. Every event method resolves `{ accepted: false, reason: 'disabled' }` and
+reports it through `onEventBlocked`. The SDK adds no profile id to fetches, and
+`fetchExperienceForHandoff` returns a hand-off with no profile id, replay or state. Options you pass
+explicitly, such as `personalization.profileId`, still apply. See the
+[runtime guide](../runtime/README.md#kill-switches).
+
 ## Precedence
 
 For settings that occur at more than one scope, later scope wins:

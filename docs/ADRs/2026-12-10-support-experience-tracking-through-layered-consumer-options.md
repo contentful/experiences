@@ -277,6 +277,11 @@ A reference reaches the SDK by one of two paths, and both lead to the same inter
   same content and surfaces no error. Direct `track*()` calls resolve as not accepted without
   throwing, so integrators add no conditionals around any carrier. A disabled state outranks
   per-element overrides, per-kind props, and consent.
+  A switch gates only what the SDK adds: it stops adding a source map, a profile id, and automatic
+  page events to its requests, while options the caller passes explicitly still apply. The client
+  picks the simple GET transport because those options are absent, not because a switch is set.
+  Blocked calls resolve `{ accepted: false, reason: 'disabled' }` and are reported to
+  `onEventBlocked`.
 - **Session preview.** Session preview suppresses all events.
 - **Same markup everywhere.** The markup is a deterministic function of the plan, the configuration,
   and the props. Changing a prop, a setting, or a kill switch may change the markup, and the same

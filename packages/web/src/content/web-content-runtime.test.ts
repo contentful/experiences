@@ -37,6 +37,8 @@ class ContentRuntime extends WebContentRuntime<RuntimeConfig> {
       sessionId?: string;
       locale?: string;
       environmentId?: string;
+      disableInstrumentation?: boolean;
+      disableOptimization?: boolean;
     } = {}
   ) {
     super({
@@ -45,6 +47,8 @@ class ContentRuntime extends WebContentRuntime<RuntimeConfig> {
       locale: options.locale,
       delivery: { accessToken: 'delivery' },
       preview: options.preview,
+      disableInstrumentation: options.disableInstrumentation,
+      disableOptimization: options.disableOptimization,
       eventBuilder: { channel: 'web', library: { name: 'test', version: '1' } },
     });
     this.previewOptions =
@@ -57,10 +61,6 @@ class ContentRuntime extends WebContentRuntime<RuntimeConfig> {
   }
   get isPreview() {
     return this.previewOptions !== undefined;
-  }
-  readonly trackingPolicy = { hasAutoTracking: vi.fn(() => false) };
-  protected ensureInteractionTracking() {
-    return this.trackingPolicy;
   }
   protected override awaitCurrentHandoffIdentity() {
     return undefined;
@@ -135,7 +135,12 @@ describe('WebContentRuntime ordinary evaluation', () => {
       );
       await sdk.fetchExperience({ ...selector, locale: 'de-DE' }, resolve);
       expect(fetch).toHaveBeenLastCalledWith(
-        { ...selector, locale: 'de-DE', personalization: { profileId: 'visitor' } },
+        {
+          ...selector,
+          locale: 'de-DE',
+          ...('experienceId' in selector ? { extensions: { sourceMap: {} } } : {}),
+          personalization: { profileId: 'visitor' },
+        },
         resolve
       );
       await sdk.fetchExperience(
@@ -646,12 +651,17 @@ describe('WebContentRuntime per-call data and locale', () => {
       frenchResolveOptions
     );
 
-    expect(fetch).toHaveBeenNthCalledWith(1, { experienceId: 'default' }, defaultResolveOptions);
+    expect(fetch).toHaveBeenNthCalledWith(
+      1,
+      { experienceId: 'default', extensions: { sourceMap: {} } },
+      defaultResolveOptions
+    );
     expect(fetch).toHaveBeenNthCalledWith(
       2,
       {
         experienceId: 'per-call',
         locale: 'fr-FR',
+        extensions: { sourceMap: {} },
       },
       frenchResolveOptions
     );
@@ -791,29 +801,41 @@ describe('WebContentRuntime acquisition and diagnostics', () => {
 });
 
 describe('WebContentRuntime attribution request policy', () => {
-  it.each([true, false])(
-    'requests attribution from automatic policy %s independently of event consent',
-    async (automatic) => {
-      const runtime = new ContentRuntime({ defaults: { consent: false } });
-      runtime.trackingPolicy.hasAutoTracking.mockReturnValue(automatic);
+  it.each([false, true])(
+    'requests attribution unless instrumentation is disabled (disabled: %s), independently of consent and tracking',
+    async (disabled) => {
+      const runtime = new ContentRuntime({
+        defaults: { consent: false },
+        disableInstrumentation: disabled,
+      });
       const fetch = vi.spyOn(Runtime.prototype, 'fetchExperience').mockResolvedValue(plan);
       const resolveOptions = { config: { components: {} } };
       expect(runtime.hasConsent('trackClick')).toBe(false);
       await runtime.fetchExperience({ experienceId: 'automatic' }, resolveOptions);
       expect(fetch).toHaveBeenCalledExactlyOnceWith(
-        automatic
-          ? { experienceId: 'automatic', extensions: { sourceMap: {} } }
-          : { experienceId: 'automatic' },
+        disabled
+          ? { experienceId: 'automatic' }
+          : { experienceId: 'automatic', extensions: { sourceMap: {} } },
         resolveOptions
       );
     }
   );
 
-  it.each([true, false])(
-    'preserves frozen caller source-map options with automatic policy %s',
-    async (automatic) => {
-      const runtime = new ContentRuntime();
-      runtime.trackingPolicy.hasAutoTracking.mockReturnValue(automatic);
+  it('adds attribution under disableOptimization alone', async () => {
+    const runtime = new ContentRuntime({ disableOptimization: true });
+    const fetch = vi.spyOn(Runtime.prototype, 'fetchExperience').mockResolvedValue(plan);
+    const resolveOptions = { config: { components: {} } };
+    await runtime.fetchExperience({ experienceId: 'automatic' }, resolveOptions);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      { experienceId: 'automatic', extensions: { sourceMap: {} } },
+      resolveOptions
+    );
+  });
+
+  it.each([false, true])(
+    'preserves frozen caller source-map options (instrumentation disabled: %s)',
+    async (disabled) => {
+      const runtime = new ContentRuntime({ disableInstrumentation: disabled });
       const fetch = vi.spyOn(Runtime.prototype, 'fetchExperience').mockResolvedValue(plan);
       const sourceMap = Object.freeze({});
       const extensions = Object.freeze({ sourceMap });

@@ -932,12 +932,10 @@ The runtime discovers automatic tracking attributes when constructed, including
 existing server-rendered HTML, and observes later DOM changes. Tracking does not
 wait for server-profile handoff hydration. Manual registration with valid `data`
 can also start immediately after construction and needs no automatic tracking
-attributes. Web fetches request `sourceMap` when any automatic interaction type is
-enabled, preserving caller-supplied extension options. Attribution is requested independently of
-consent so granting consent later needs no content refetch. With every automatic
-type disabled, explicitly request `extensions: { sourceMap: {} }` if a later
-manual registration, attribute opt-in or automatic enable will need the
-attribution. Plans supplied by Node or free fetch functions also need an explicit
+attributes. Web fetches by Experience ID request `sourceMap` whenever instrumentation is on
+(`disableInstrumentation` is not set), preserving caller-supplied extension options. Attribution is requested independently of
+consent so granting consent later needs no content refetch. Attribution does not depend on the
+automatic types, so a later manual registration or automatic enable needs no refetch. Plans supplied by Node or free fetch functions also need an explicit
 source-map request.
 
 Use the helper twice in your renderer: once for each rendered plan's
@@ -1056,6 +1054,18 @@ roots, and one root can belong to several scopes.
   still require their own cleanup. Use destruction when replacing an SDK within
   a live document. The SDK already handles hide/unload finalization; do not destroy
   it synchronously in a page-hide handler and cancel its pending final durations.
+
+## Kill switches
+
+`disableOptimization` (and `disableInstrumentation`, which implies it) turn the Web SDK's optimization
+behavior fully off. Events resolve `{ accepted: false, reason: 'disabled' }` and are reported through
+`onEventBlocked`. No online/offline, visibility or interaction observers, queues, timers or flag
+retries start, and the SDK holds no profile or changes. It reads and writes no identity cookie, stored
+profile or changes, and `consent()` still persists the consent decision. `tracking.*` calls do nothing.
+The SDK adds no profile id to the experience requests it builds, and no source map when
+instrumentation is disabled, so the client uses the simple GET transport only when instrumentation is off; options you pass explicitly still apply. A server hand-off is still read for
+its plan references, but nothing is replayed or hydrated. See the
+[runtime guide](../runtime/README.md#kill-switches).
 
 ## Server event handoff
 

@@ -20,6 +20,7 @@ const interaction: ClickBuilderArgs = { entityId: 'experience', entityKind: 'Exp
 function owner(overrides: Partial<AnalyticsEventOwner> = {}): AnalyticsEventOwner {
   return {
     isActive: () => true,
+    isOptimizationDisabled: () => false,
     getIsPreview: () => false,
     getConsent: () => ({ events: true }),
     getAllowedEventTypes: () => undefined,
@@ -46,6 +47,35 @@ describe('shared event preparation', () => {
     expect(policy.getIsPreview).not.toHaveBeenCalled();
     expect(policy.getEventContext).not.toHaveBeenCalled();
     expect(policy.reportBlockedEvent).not.toHaveBeenCalled();
+    expect(build).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('reports disabled before preview, consent, context, and construction', async () => {
+    const policy = owner({
+      isOptimizationDisabled: () => true,
+      getIsPreview: vi.fn(() => true),
+      getConsent: vi.fn(() => ({ events: false })),
+      getEventContext: vi.fn(),
+    });
+    const build = vi.fn(() => builder.buildClick(interaction));
+    const send = vi.fn();
+
+    await expect(
+      emitAnalyticsEvent(policy, 'trackClick', interaction, build, send)
+    ).resolves.toEqual({ accepted: false, reason: 'disabled' });
+    await expect(
+      emitPersonalizationEvent(policy, 'page', {}, () => builder.buildPageView(), send)
+    ).resolves.toEqual({ accepted: false, reason: 'disabled' });
+    expect(policy.reportBlockedEvent).toHaveBeenNthCalledWith(1, {
+      reason: 'disabled',
+      method: 'trackClick',
+      args: [interaction],
+    });
+    expect(policy.getIsPreview).not.toHaveBeenCalled();
+    expect(policy.getConsent).not.toHaveBeenCalled();
+    expect(policy.getEventContext).not.toHaveBeenCalled();
+    expect(policy.getProfile).not.toHaveBeenCalled();
     expect(build).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
   });

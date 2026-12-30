@@ -100,13 +100,19 @@ export interface RequestRuntime extends PersonalizationMethods, AnalyticsMethods
   /** Invalidates unfinished request work without destroying the shared SDK. */
   destroy(): void;
   readonly isPreview: boolean;
+  /**
+   * Whether the optimization kill switch is on. The request holds no profile, `track*()` resolves
+   * `{ accepted: false, reason: 'disabled' }`, and hand-offs carry no identity, replay or state.
+   */
+  readonly isOptimizationDisabled: boolean;
   readonly locale: string | undefined;
   readonly profile: RequestContext['profile'];
   /** Builds events without submitting them; explicit inputs override request context. */
   readonly eventBuilder: RequestEventBuilder;
   /**
-   * Whether the host may persist this request's profile id. Always false in preview;
-   * skip cookie writes and expiry when `isPreview`, rather than treating it as withdrawal.
+   * Whether the host may persist this request's profile id. Always false in preview or when
+   * `isOptimizationDisabled`; skip cookie writes and expiry then, rather than treating it as
+   * withdrawal.
    */
   readonly canPersistProfile: boolean;
   resolveExperience(

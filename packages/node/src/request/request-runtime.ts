@@ -42,6 +42,8 @@ export class RequestBoundExperiences implements RequestRuntime {
   readonly #personalization: RequestPersonalization;
   #previewSnapshot: Promise<ExperiencePayload> | undefined;
   readonly #isPreview: boolean;
+  /** Optimization kill switch of the shared runtime, fixed for the request. */
+  readonly isOptimizationDisabled: boolean;
   protected readonly preflight: boolean | undefined;
   readonly #previewOptions: PreviewSessionOptions | undefined;
   #profile: RequestContext['profile'];
@@ -85,6 +87,7 @@ export class RequestBoundExperiences implements RequestRuntime {
           }
         : undefined;
     this.#isPreview = this.#previewOptions !== undefined;
+    this.isOptimizationDisabled = runtime.optimizationDisabled;
     this.preflight = context.preflight;
     const { personalizationOptions, analyticsOptions } = context;
     const requestPersonalizationOptions =
@@ -103,10 +106,10 @@ export class RequestBoundExperiences implements RequestRuntime {
     // Personalization transport locale: the request locale wins over the transport option.
     const requestPersonalizationLocale =
       context.locale ?? requestPersonalizationOptions?.locale ?? runtime.locale;
-    this.#profile = this.isPreview ? undefined : context.profile;
+    this.#profile = this.#holdsNoProfile ? undefined : context.profile;
     const requested = toConsentState(context.consent ?? {});
     const requestConsent = { ...requested, events: requested.events ?? context.eventConsent };
-    this.canPersistProfile = !this.isPreview && requestConsent.persistence === true;
+    this.canPersistProfile = !this.#holdsNoProfile && requestConsent.persistence === true;
     this.eventBuilder = {
       buildIdentify: (args) =>
         withEventConsent(
@@ -137,6 +140,7 @@ export class RequestBoundExperiences implements RequestRuntime {
     const eventBindings: DirectEventBindings = {
       getProfile: () => this.#profile,
       getIsPreview: () => this.isPreview,
+      isOptimizationDisabled: () => this.isOptimizationDisabled,
       setProfile: (profile) => this.setProfile(profile),
       getProfileRevision: () => this.#profileRevision,
       isActive: () => this.isActive(),
@@ -292,6 +296,7 @@ export class RequestBoundExperiences implements RequestRuntime {
         getProfile: () => this.profile,
         getRevision: () => this.#profileRevision,
         isPreview: this.isPreview,
+        isOptimizationDisabled: this.isOptimizationDisabled,
         locale: this.locale,
         assertActive: () => this.assertActive(),
         setProfile: (profile) => this.setProfile(profile),
@@ -378,7 +383,7 @@ export class RequestBoundExperiences implements RequestRuntime {
     const returnedProfile =
       'personalization' in result ? result.personalization?.profile : undefined;
     if (
-      !this.isPreview &&
+      !this.#holdsNoProfile &&
       returnedProfile !== undefined &&
       this.#profileRevision === profileRevision
     ) {
@@ -405,8 +410,12 @@ export class RequestBoundExperiences implements RequestRuntime {
       ...(this.context.locale === undefined ? {} : { locale: this.context.locale }),
     };
   }
+  /** Preview and the optimization kill switch never hold, adopt or persist a profile. */
+  get #holdsNoProfile(): boolean {
+    return this.isPreview || this.isOptimizationDisabled;
+  }
   protected setProfile(profile: EventProfile): void {
-    if (this.isPreview) return;
+    if (this.#holdsNoProfile) return;
     this.#profile = profile;
     this.#profileRevision += 1;
   }

@@ -4,6 +4,7 @@ import {
   type RequestRuntime,
 } from '@contentful/experiences-node';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FetchExperienceOptions } from '@contentful/experiences-runtime';
 import {
   resolveRequestPolicy as resolvePolicy,
   loadPrimaryExperience as loadPrimary,
@@ -274,6 +275,43 @@ describe('Next primary request policy', () => {
         }),
       },
     ]);
+  });
+
+  it('adds no automatic page or initial events when optimization is disabled', async () => {
+    const initialEvents = vi.fn();
+    const pagePayload = vi.fn();
+    const options = {
+      ...config,
+      request: { ...config.request!, initialEvents, pagePayload },
+    };
+    const resolved = await resolvePolicy(options, { mode: 'hybrid' }, context);
+    const result = await loadPrimary(
+      { ...request, isOptimizationDisabled: true } as RequestRuntime,
+      resolved,
+      context,
+      options
+    );
+    expect(initialEvents).not.toHaveBeenCalled();
+    expect(pagePayload).not.toHaveBeenCalled();
+    expect(result.initialPagePayload).toBeUndefined();
+    const [descriptor] = vi.mocked(fetchExperienceForHandoff).mock.calls[0]! as unknown as [
+      FetchExperienceOptions,
+    ];
+    expect(descriptor.personalization?.events).toBeUndefined();
+  });
+
+  it('carries no identity or state on an SSR hand-off when optimization is disabled', async () => {
+    const profile = profileFixture('evaluated');
+    fetchExperience.mockResolvedValueOnce({ ...plan, personalization: { profile, changes: [] } });
+    const resolved = await resolvePolicy(config, { mode: 'ssr' }, context);
+    const result = await loadPrimary(
+      { ...request, isOptimizationDisabled: true } as RequestRuntime,
+      resolved,
+      context,
+      config
+    );
+    expect(result.handoff?.profileId).toBeUndefined();
+    expect(result.handoff?.state).toBeUndefined();
   });
 
   it.each([false, true])('keeps Preview results isolated (failed=%s)', async (failed) => {

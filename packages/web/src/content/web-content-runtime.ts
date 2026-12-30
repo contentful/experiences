@@ -19,7 +19,6 @@ import type { PortableRenderPlan, ExperiencePayload } from '@contentful/experien
 import type { Subscription } from '../signals/index.js';
 import type { PreviewUpdate } from '../state/states.js';
 import type { CurrentPageOptions } from '../sdk/types.js';
-import type { InteractionTracking } from '../tracking/interaction-tracking.js';
 import type { BuiltFetchOptions } from '../events/fetch-personalization-types.js';
 import { WebHandoffRuntime } from '../handoff/web-handoff-runtime.js';
 import { publishEvent } from '../events/publication.js';
@@ -32,8 +31,6 @@ export abstract class WebContentRuntime<
   TConfig extends RuntimeConfig,
 > extends WebHandoffRuntime<TConfig> {
   protected abstract readonly previewOptions: PreviewSessionOptions | undefined;
-  protected abstract ensureInteractionTracking():
-    Pick<InteractionTracking, 'hasAutoTracking'> | undefined;
   protected readonly content = new InFlightContent();
   protected previewSnapshot: Promise<{ payload: ExperiencePayload; revision: number }> | undefined;
   #snapshotRevision = 0;
@@ -356,8 +353,12 @@ export abstract class WebContentRuntime<
     });
   }
 
+  /**
+   * Attribution is an instrumentation concern: the SDK asks for the source map whenever
+   * instrumentation is on, and adapters never add it themselves. An explicit one always passes.
+   */
   #withTrackingSourceMap(options: FetchExperienceOptions): FetchExperienceOptions {
-    return options.experienceId !== undefined && this.ensureInteractionTracking()?.hasAutoTracking()
+    return options.experienceId !== undefined && !this.instrumentationDisabled
       ? {
           ...options,
           extensions: { ...options.extensions, sourceMap: options.extensions?.sourceMap ?? {} },
@@ -366,9 +367,11 @@ export abstract class WebContentRuntime<
   }
 
   #withRequestIdentity<T extends { personalization?: BuiltPersonalizationOptions }>(options: T): T {
+    // The switch gates only the identity the SDK adds; an explicit profileId still passes.
     const profileId = this.isPreview
       ? undefined
-      : (options.personalization?.profileId ?? this.requestIdentity());
+      : (options.personalization?.profileId ??
+        (this.optimizationDisabled ? undefined : this.requestIdentity()));
     return profileId === undefined
       ? options
       : { ...options, personalization: { ...options.personalization, profileId } };

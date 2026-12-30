@@ -154,9 +154,6 @@ export function useExperienceSource(
           ? {
               ...request,
               locale: request.locale ?? (previewRequest ? undefined : locale),
-              extensions: previewRequest
-                ? request.extensions
-                : { ...request.extensions, sourceMap: request.extensions?.sourceMap ?? {} },
             }
           : { ...request, locale: request.locale ?? (previewRequest ? undefined : locale) },
       resolve: { ...resolveOptions, config },
