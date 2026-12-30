@@ -120,13 +120,11 @@ export function referenceWrapperAttributes(
 }
 
 /**
- * The plan wrapper's attributes. It carries the container marker, an identity-only blob that
- * binds to the records the hand-off or `setPlan` wrote for that identity, never the records
- * themselves, so a component that renders on both server and client emits the same markup.
- * Without an identity the marker is `{ "references": {} }`: the container still bounds its
- * references, and the client binds them through the plan wrapper element itself. That only holds
- * while the renderer draws that wrapper: with `wrapper={false}` nothing links the Experience to the
- * integrator's element, so it goes untracked until the plan has an `experienceId`.
+ * The plan wrapper's attributes. It carries the container marker and the whole
+ * `{ identity?, references }` blob, so a component that renders on both server and client emits
+ * the same markup and the browser has the records even when it only receives server HTML (a
+ * React Server Component). The runtime reference store merges the blob with the hand-off's
+ * records into the same entries, so carrying both is only extra bytes.
  */
 export function planWrapperAttributes(
   attribution: PlanAttribution | undefined,
@@ -134,7 +132,7 @@ export function planWrapperAttributes(
 ): Record<string, unknown> {
   return {
     ...resolveExperienceTrackingAttributes({
-      references: {},
+      references: attribution?.references ?? {},
       ...(attribution?.identity === undefined ? {} : { identity: attribution.identity }),
       ...(attribution?.experience === undefined ? {} : { experience: attribution.experience }),
     }),

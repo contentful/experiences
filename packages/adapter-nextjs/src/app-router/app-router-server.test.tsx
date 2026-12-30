@@ -146,10 +146,10 @@ describe('App Router request family', () => {
     const element = await binding.Experience({
       destinationId: 'site',
       path: '/lookup',
-      as: 'section',
+      wrapper: { as: 'section' },
     });
     expect(element?.props.experience).toBe(plan);
-    expect(element?.props.as).toBe('section');
+    expect(element?.props.wrapper).toEqual({ as: 'section' });
     expect(element?.props).not.toHaveProperty('destinationId');
     expect(element?.props).not.toHaveProperty('path');
     expect(doubles.fetch).toHaveBeenCalledExactlyOnceWith(
@@ -298,14 +298,12 @@ describe('App Router request family', () => {
       { request: { ExperiencesRoot: client } }
     );
     const element = await binding.request.Experience({
-      as: 'section',
-      rootProps: { id: 'content' },
+      wrapper: { as: 'section', id: 'content' },
     });
     expect(element?.type).toBe(ServerExperienceRenderer);
     expect(element?.props).toMatchObject({
       experience: raw,
-      as: 'section',
-      rootProps: { id: 'content' },
+      wrapper: { as: 'section', id: 'content' },
     });
     expect(doubles.headers).toHaveBeenCalledTimes(1);
     expect(doubles.cookies).toHaveBeenCalledTimes(1);
@@ -469,7 +467,7 @@ describe('App Router request family', () => {
       { request: injected ? { Experience: ClientExperience } : {} }
     );
     const root = await binding.request.ExperiencesRoot({ children: 'Content' });
-    const presentation = await binding.request.Experience({ as: 'section' });
+    const presentation = await binding.request.Experience({ wrapper: { as: 'section' } });
     const analytics = await binding.request.ExperiencesAnalyticsRoot({});
     expect(root.type).toBe(AppRouterRequestRoot);
     expect(analytics.type).toBe(AppRouterRequestAnalyticsRoot);
@@ -482,9 +480,9 @@ describe('App Router request family', () => {
     });
     expect(root.props).not.toHaveProperty('delivery');
     expect(presentation?.type).toBe(injected ? ClientExperience : ServerExperienceRenderer);
-    expect(presentation?.props.as).toBe('section');
+    expect(presentation?.props.wrapper).toEqual({ as: 'section' });
     if (injected) expect(presentation?.props.result).toBe(root.props.result);
-    else expect(presentation?.props.experience).toEqual(root.props.result?.plan);
+    else expect(presentation?.props.experience).toEqual(root.props.result?.handoff?.plan);
     expect(analytics.props.result).not.toHaveProperty('plan');
     if (injected) expect(root.props.children).toBe('Content');
     else

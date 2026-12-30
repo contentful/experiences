@@ -72,6 +72,9 @@ export function useRequestOptions(supplied?: RequestResult) {
     throw new Error('request.Experience requires a result prop or a request ExperiencesRoot.');
   const result = supplied ?? inherited?.result;
   const canAdopt = useInitialData(result?.requestId);
+  // The browser plan rides on the handoff; only a result without one (a preview snapshot) has it
+  // alone.
+  const plan = result?.handoff?.plan ?? result?.plan;
   const error = result?.contentError;
   const notFound = result?.notFound;
   const initialError = useMemo(() => {
@@ -87,11 +90,11 @@ export function useRequestOptions(supplied?: RequestResult) {
   return {
     result,
     initialRedirect: canAdopt && !initialError ? result?.redirect : undefined,
-    initialPlan: canAdopt ? result?.plan : undefined,
+    initialPlan: canAdopt ? plan : undefined,
     initialError: canAdopt ? initialError : undefined,
-    resolveOptions: result?.plan && {
-      metadata: result.plan.metadata,
-      debug: result.plan.debug,
+    resolveOptions: plan && {
+      metadata: plan.metadata,
+      debug: plan.debug,
     },
   };
 }

@@ -4,7 +4,7 @@ import { injectContentfulComponent } from '../context.js';
 
 @Component({
   selector: 'cf-attribution-probe-fixture',
-  template: `<span data-scopes [attr.data-json]="json()">{{ scopes() }}</span>`,
+  template: `<span data-keys [attr.data-json]="json()">{{ keys() }}</span>`,
 })
 export class AttributionProbeFixture {
   private readonly contentful = injectContentfulComponent();
@@ -13,11 +13,7 @@ export class AttributionProbeFixture {
     return JSON.stringify(this.contentful()?.attribution ?? null);
   }
 
-  protected scopes(): string {
-    return (
-      this.contentful()
-        ?.attribution?.scopes.map((s) => s.entityId)
-        .join(',') ?? ''
-    );
+  protected keys(): string {
+    return this.contentful()?.attribution?.keys.join(',') ?? '';
   }
 }

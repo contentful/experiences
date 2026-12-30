@@ -1,7 +1,7 @@
 /*
  * The plan wrapper: the one wrapper that is shared by the plan and the outermost Experience.
- * `wrapper` configures it only. It carries the container marker, an identity-only blob, never the
- * records, so server and client render the same markup.
+ * `wrapper` configures it only. It carries the container marker and the `{ identity?, references }`
+ * blob, so server and client render the same markup.
  */
 
 import { createElement, Fragment, type ReactNode } from 'react';

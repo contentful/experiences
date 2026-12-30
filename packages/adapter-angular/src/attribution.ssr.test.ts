@@ -67,7 +67,7 @@ describe('attribution during server rendering (no DOM)', () => {
 
     const html = await renderToHtml(plan);
 
-    expect(html).toContain('>exp-a</span>');
+    expect(html).toContain(`>${plan.nodes[0]!.attribution!.keys.join(',')}</span>`);
     // The exact value the plan carries, so the browser hydrates the same thing.
     expect(html).toContain(
       JSON.stringify(plan.nodes[0]!.attribution).replace(/"/g, '&quot;').replace(/'/g, '&#39;')
@@ -81,7 +81,7 @@ describe('attribution during server rendering (no DOM)', () => {
 
     const html = await renderToHtml(plan);
 
-    expect(html).toMatch(/<span[^>]*data-scopes[^>]*>\s*<\/span>/);
-    expect(html).not.toContain('exp-a');
+    expect(html).toMatch(/<span[^>]*data-keys[^>]*>\s*<\/span>/);
+    expect(html).not.toContain('e0');
   });
 });

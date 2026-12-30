@@ -282,8 +282,6 @@ describe('the client writes the reference store through one scope per render roo
   });
 
   describe('a plan without an identity, rendered with wrapper={false}', () => {
-    const WARNING = /nothing links the Experience to your element/;
-
     async function renderUnwrapped(
       plan: ReturnType<typeof makePlan>,
       options: { wrapper?: false; enabled?: boolean } = {}
@@ -304,42 +302,21 @@ describe('the client writes the reference store through one scope per render roo
       return { store, container };
     }
 
-    it('still renders, warns once, and leaves the Experience untracked', async () => {
+    it('still renders and tracks the Experience through the blob, without a warning', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const { store, container } = await renderUnwrapped(makePlan([], { identity: null }));
 
       const consumer = container.firstElementChild as HTMLElement;
       expect(consumer.getAttribute('data-ctfl-attribution')).not.toBeNull();
-      expect(warn.mock.calls.filter(([m]) => WARNING.test(String(m)))).toHaveLength(1);
 
-      // What the web scanner does with the consumer's element: no identity, so no entry.
+      // What the web scanner does with the consumer's element: the blob carries the records.
       store.writeDOMReferences(consumer, {
         refs: consumer.getAttribute('data-ctfl-refs'),
         container: consumer,
         attribution: consumer.getAttribute('data-ctfl-attribution'),
       });
-      expect(store.lookup(consumer)).toEqual([]);
-    });
-
-    it('stays silent with an identity, with the plan wrapper drawn, or with instrumentation off', async () => {
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      await renderUnwrapped(makePlan([]));
-      document.body.replaceChildren();
-      await renderUnwrapped(makePlan([], { identity: null }), { enabled: false });
-      const { container, root } = mount();
-      await act(async () =>
-        root.render(
-          provide(
-            runtime({ references: new ExperienceReferenceStore() }),
-            <ClientExperienceRenderer
-              experience={makePlan([], { identity: null })}
-              config={config}
-            />
-          )
-        )
-      );
-      expect(container.querySelector('[data-ctfl-attribution]')).not.toBeNull();
-      expect(warn.mock.calls.filter(([m]) => WARNING.test(String(m)))).toHaveLength(0);
+      expect(store.lookup(consumer).map((r) => r.key)).toEqual(['experience']);
+      expect(warn).not.toHaveBeenCalled();
     });
   });
 

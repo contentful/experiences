@@ -739,8 +739,11 @@ wrapper; `ServerExperienceRenderer` takes the same source through its optional
 leaves the markup unchanged. The client renderer writes the runtime reference
 store once per render root, registering each wrapper element and releasing it on
 unmount; the server renderer never writes it. The plan wrapper carries an
-identity-only `data-ctfl-attribution` marker (`{}` when the plan has no identity),
-never the records.
+`data-ctfl-attribution` marker (`{ identity?, references }`), so markup rendered on the server
+hydrates byte for byte under the client renderer and the browser has the records even when it
+only receives server HTML (a React Server Component page). The runtime reference store merges
+the blob with the hand-off's `handoff.plan` records into the same entries, so carrying both is
+only extra bytes.
 
 Ordinary single-root components forward HTML attributes and refs, using React
 `forwardRef` for React 18 compatibility. They need no SDK-specific root prop.

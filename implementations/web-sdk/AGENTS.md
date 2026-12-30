@@ -73,7 +73,7 @@ supported product usage or a cross-fetch guarantee.
   or event sanitizers. Refresh installed SDK artifacts. See
   [XDA preflight and profile finalization](../../packages/runtime/README.md#xda-preflight-and-profile-finalization).
   XDA commits admitted ordinary intent through Personalization API; retain no standalone Personalization API preparation workflow.
-- Automatic tracking uses the existing getTrackingAttributes helper on each plan
+- Automatic tracking uses the existing resolveExperienceTrackingAttributes helper on each plan
   container and each node's roots. Web fetches request source maps automatically
   while any automatic type is enabled. Do not restore application lookup maps,
   namespaces or a tracking-session API, or add a parallel public setup API.

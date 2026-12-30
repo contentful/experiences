@@ -94,8 +94,10 @@ describe('standard attributed Experience rendering', () => {
     expect(warn).not.toHaveBeenCalled();
     const lastRoot = experience.nodes[0]!.attribution!.roots.at(-1)!;
     expect(callback.mock.calls[0]![0].data).toBe(experience.attribution!.references[lastRoot]);
-    // The marker carries the identity, never the records.
-    expect(JSON.parse(planWrapper.getAttribute('data-ctfl-attribution')!).references).toEqual({});
+    // The marker carries the identity and the records.
+    expect(JSON.parse(planWrapper.getAttribute('data-ctfl-attribution')!).references).toEqual(
+      experience.attribution!.references
+    );
   });
   it('re-registers changed registration defaults while keeping equivalent traversal snapshots stable', async () => {
     const experience = await plan();
@@ -151,7 +153,7 @@ describe('standard attributed Experience rendering', () => {
     expect(boundary.getAttribute('style')).toBe('display:contents');
     expect(JSON.parse(boundary.getAttribute('data-ctfl-attribution')!)).toEqual({
       identity: experience.attribution!.identity,
-      references: {},
+      references: experience.attribution!.references,
     });
     expect(boundary.getAttribute('data-ctfl-refs')).toBe(experience.attribution!.experience);
     expect(boundary.children).toHaveLength(1);
