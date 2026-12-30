@@ -378,16 +378,16 @@ describe('ExperienceReferenceStore', () => {
   });
 
   describe('element discovery', () => {
-    it('reports an attribute-less register in linked and in linkedElements', () => {
+    it('reports an attribute-less register in linked and in list', () => {
       const el = {};
       const listener = vi.fn();
       store.subscribe(listener);
       const off = store.forOccurrence({}).register(el, exp);
       expect(listener).toHaveBeenCalledWith({ linked: [el], unlinked: [] });
-      expect(store.linkedElements()).toEqual([el]);
+      expect(store.list()).toEqual([el]);
       off();
       expect(listener).toHaveBeenLastCalledWith({ linked: [], unlinked: [el] });
-      expect(store.linkedElements()).toEqual([]);
+      expect(store.list()).toEqual([]);
     });
 
     it('reports an element once while it has several owners', () => {
@@ -413,7 +413,7 @@ describe('ExperienceReferenceStore', () => {
       for (const [change] of listener.mock.calls) {
         expect(change).toEqual({ linked: [], unlinked: [] });
       }
-      expect(store.linkedElements()).toEqual([]);
+      expect(store.list()).toEqual([]);
     });
 
     it('passes one shared empty change for a plan-only write', () => {
@@ -440,16 +440,16 @@ describe('ExperienceReferenceStore', () => {
       for (let i = 0; i < 2000; i += 1) scope.register({}, exp);
       // Handles to live elements are never swept, so only check the sweep ran and stayed correct.
       expect(internals.linked.size).toBeLessThanOrEqual(2000);
-      expect(store.linkedElements().length).toBe(internals.linked.size);
+      expect(store.list().length).toBe(internals.linked.size);
     });
 
     it('reports DOM-linked elements and clears them on dispose', () => {
       const el = {};
       const root = {};
       store.writeDOMReferences(el, { refs: 'e', container: root, attribution: undefined });
-      expect(store.linkedElements()).toEqual([el]);
+      expect(store.list()).toEqual([el]);
       store.dispose();
-      expect(store.linkedElements()).toEqual([]);
+      expect(store.list()).toEqual([]);
     });
   });
 });

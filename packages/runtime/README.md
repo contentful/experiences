@@ -244,6 +244,25 @@ prepared replay never rerun event hooks; browser replay still applies browser
 consent and its metadata. Hooks preserve the existing transport boundaries, and
 stateless free fetch functions gain no global registry.
 
+## Reference registry
+
+`ContentfulExperiences` owns one non-reactive, DOM-free, synchronous reference store, exposed as `references`. It records which element stands for which reference key. The plan's attribution holds the data for each key. Either can arrive first, and a reference resolves once both are present. When instrumentation is disabled, or after `dispose()`, writes are ignored and the read side returns nothing.
+
+Write side:
+
+- `forOccurrence(root)` binds writes to one render root and returns `{ setPlan, register }`. `register(element, record)` links an element to a reference without any attribute. It returns a release that is safe to call more than once.
+- `setPlan(plan)` writes a plan that has no render root of its own, such as a hand-off plan.
+- `writeDOMReferences(element, { refs, container, attribution })` is the DOM path's entry point. The container's attribution blob is parsed once per container and raw string.
+- `batch(fn)` runs `fn` and notifies once if anything changed inside it. Calls may nest.
+
+Read side:
+
+- `lookup(element)` returns the references an element resolves to, in the order the element lists them. It resolves at read time, so write order does not matter.
+- `list()` returns the elements that currently hold at least one link, whether linked through an attribute or through `register`. Use it to catch up when you subscribe after elements were linked. The store holds elements weakly, so `list()` never keeps one alive. Dead handles are dropped when `list()` runs and as links accumulate.
+- `subscribe(listener)` returns an unsubscribe function. The listener receives `{ linked, unlinked }`: the elements that went from no links to at least one, and from at least one link to none, since the last notification. An element linked and unlinked inside one `batch` appears in neither. Changes that do not alter the set of linked elements, such as a plan write, pass empty arrays, and the consumer re-reads through `lookup`. No-ops, such as an identical blob or a repeated link, do not notify. A throwing listener does not affect the others.
+
+A consumer that observes linked elements subscribes first, then seeds itself from `list()`, then applies each `{ linked, unlinked }` change. Every notification passes the same change object to all listeners. Treat it as read-only.
+
 ## Shared handoff primitives
 
 Complete-operation ownership follows the pinned Optimization reference while

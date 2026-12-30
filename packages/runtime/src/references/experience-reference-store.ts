@@ -77,7 +77,7 @@ interface Registration {
 
 type LinkCandidate = Pick<Registration, 'occurrence' | 'key' | 'fallback'>;
 
-/** What one element holds: its links and the weak handle `linkedElements` enumerates. */
+/** What one element holds: its links and the weak handle `list` enumerates. */
 interface ElementLinks<TElement extends object> {
   registrations: Registration[];
   readonly handle: WeakRef<TElement>;
@@ -112,7 +112,7 @@ export class ExperienceReferenceStore<
   private containers = new Map<object, ContainerEntry>();
   private readonly blobs = new WeakMap<object, ParsedBlob>();
   private listeners = new Set<(change: ReferenceChange<TElement>) => void>();
-  /** Weak handles to elements holding at least one link, for `linkedElements`. */
+  /** Weak handles to elements holding at least one link, for `list`. */
   private readonly linked = new Set<WeakRef<TElement>>();
   /** Sweep dead handles once `linked` grows past this, so missed releases cannot grow it forever. */
   private sweepAt = MIN_SWEEP;
@@ -250,7 +250,7 @@ export class ExperienceReferenceStore<
     return resolved;
   }
 
-  linkedElements(): readonly TElement[] {
+  list(): readonly TElement[] {
     return this.inert() ? [] : this.sweep();
   }
 
@@ -404,7 +404,7 @@ export class ExperienceReferenceStore<
     return links;
   }
 
-  /** Track an element's first link or last unlink for `linkedElements` and the next notification. */
+  /** Track an element's first link or last unlink for `list` and the next notification. */
   private mark(element: TElement, handle: WeakRef<TElement>, linked: boolean): void {
     if (linked) {
       this.linked.add(handle);

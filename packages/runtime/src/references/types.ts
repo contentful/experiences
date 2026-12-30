@@ -97,7 +97,7 @@ export interface ExperienceReferences<TElement extends object = object> {
    */
   subscribe(listener: (change: ReferenceChange<TElement>) => void): () => void;
   /** Elements that currently hold at least one link, for a consumer that subscribes late. Held weakly. */
-  linkedElements(): readonly TElement[];
+  list(): readonly TElement[];
   /** Run `fn`, then notify once if anything changed inside it. Calls may nest. */
   batch(fn: () => void): void;
   /** Drop everything and ignore later writes. */
