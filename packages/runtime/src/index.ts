@@ -161,6 +161,7 @@ export type {
   DOMReferenceInput,
   ExperienceReferences,
   PlanOccurrence,
+  ReferenceChange,
   ReferenceScope,
   PlanLike,
   ResolvedReference,

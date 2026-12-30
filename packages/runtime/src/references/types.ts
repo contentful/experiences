@@ -64,6 +64,14 @@ export interface DOMReferenceInput {
   readonly attribution: string | null | undefined;
 }
 
+/** The elements whose link state changed since the last notification. */
+export interface ReferenceChange<TElement extends object = object> {
+  /** Elements that went from no links to at least one. */
+  readonly linked: readonly TElement[];
+  /** Elements that went from at least one link to none. */
+  readonly unlinked: readonly TElement[];
+}
+
 /** Non-reactive, synchronous, DOM-free store of references. One per runtime. */
 export interface ExperienceReferences<TElement extends object = object> {
   /**
@@ -82,10 +90,14 @@ export interface ExperienceReferences<TElement extends object = object> {
   /**
    * Coarse: one call per effective change to what `lookup` can return. That is a plan write or
    * release, or an element link or unlink. No-ops (an identical blob, a repeated link) do not fire.
-   * Listeners carry no payload and re-read through `lookup`. A throwing listener affects nobody else.
-   * Wrap bulk writes in `batch` to get one call.
+   * The change lists the elements that became linked or unlinked, so a consumer can observe
+   * elements it never held. Both are empty for a plan write; re-read through `lookup`. An element
+   * linked and unlinked inside one `batch` appears in neither. A throwing listener affects nobody
+   * else. Wrap bulk writes in `batch` to get one call.
    */
-  subscribe(listener: () => void): () => void;
+  subscribe(listener: (change: ReferenceChange<TElement>) => void): () => void;
+  /** Elements that currently hold at least one link, for a consumer that subscribes late. Held weakly. */
+  linkedElements(): readonly TElement[];
   /** Run `fn`, then notify once if anything changed inside it. Calls may nest. */
   batch(fn: () => void): void;
   /** Drop everything and ignore later writes. */

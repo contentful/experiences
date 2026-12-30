@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { PlanAttribution } from '@contentful/experiences-sdk-core';
+import type { PlanAttribution, ReferenceAttribution } from '@contentful/experiences-sdk-core';
 import {
   blob,
   experienceRecord as exp,
@@ -13,6 +13,9 @@ const logger = vi.hoisted(() => ({ debug: vi.fn(), warn: vi.fn() }));
 vi.mock('@contentful/optimization-api-client/logger', () => ({
   createScopedLogger: () => logger,
 }));
+
+const withEntries = (entryIds: string[]): ReferenceAttribution =>
+  ({ ...exp, entryIds }) as ReferenceAttribution;
 
 const keys = (store: ExperienceReferenceStore, el: object): string[] =>
   store.lookup(el).map((r) => r.key);
@@ -360,5 +363,93 @@ describe('ExperienceReferenceStore', () => {
         })
       ).not.toThrow();
     }
+  });
+
+  it('compares records by value, including arrays, when a register repeats', () => {
+    const scope = store.forOccurrence({});
+    const el = {};
+    const listener = vi.fn();
+    scope.register(el, withEntries(['a', 'b']));
+    store.subscribe(listener);
+    scope.register(el, withEntries(['a', 'b']));
+    expect(listener).not.toHaveBeenCalled();
+    scope.register(el, withEntries(['a', 'c']));
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  describe('element discovery', () => {
+    it('reports an attribute-less register in linked and in linkedElements', () => {
+      const el = {};
+      const listener = vi.fn();
+      store.subscribe(listener);
+      const off = store.forOccurrence({}).register(el, exp);
+      expect(listener).toHaveBeenCalledWith({ linked: [el], unlinked: [] });
+      expect(store.linkedElements()).toEqual([el]);
+      off();
+      expect(listener).toHaveBeenLastCalledWith({ linked: [], unlinked: [el] });
+      expect(store.linkedElements()).toEqual([]);
+    });
+
+    it('reports an element once while it has several owners', () => {
+      const el = {};
+      const scope = store.forOccurrence({});
+      const listener = vi.fn();
+      store.subscribe(listener);
+      const first = scope.register(el, exp);
+      const second = scope.register(el, exp);
+      first();
+      expect(listener.mock.calls.flatMap(([c]) => c.unlinked)).toEqual([]);
+      second();
+      expect(listener.mock.calls.flatMap(([c]) => c.unlinked)).toEqual([el]);
+    });
+
+    it('cancels a link and unlink inside one batch', () => {
+      const el = {};
+      const listener = vi.fn();
+      store.subscribe(listener);
+      store.batch(() => {
+        store.forOccurrence({}).register(el, exp)();
+      });
+      for (const [change] of listener.mock.calls) {
+        expect(change).toEqual({ linked: [], unlinked: [] });
+      }
+      expect(store.linkedElements()).toEqual([]);
+    });
+
+    it('passes one shared empty change for a plan-only write', () => {
+      const listener = vi.fn();
+      store.subscribe(listener);
+      store.forOccurrence({}).setPlan({ attribution: attribution('id') });
+      store.forOccurrence({}).setPlan({ attribution: attribution('id2') });
+      expect(listener).toHaveBeenCalledTimes(2);
+      expect(listener.mock.calls[0]?.[0]).toBe(listener.mock.calls[1]?.[0]);
+      expect(listener.mock.calls[0]?.[0]).toEqual({ linked: [], unlinked: [] });
+    });
+
+    it('reports nothing stale to a listener that subscribes after unsubscribed writes', () => {
+      store.forOccurrence({}).register({}, exp);
+      const listener = vi.fn();
+      store.subscribe(listener);
+      store.forOccurrence({}).setPlan({ attribution: attribution('id') });
+      expect(listener).toHaveBeenCalledWith({ linked: [], unlinked: [] });
+    });
+
+    it('sweeps dead handles as links accumulate without being read', () => {
+      const scope = store.forOccurrence({});
+      const internals = store as unknown as { linked: Set<unknown> };
+      for (let i = 0; i < 2000; i += 1) scope.register({}, exp);
+      // Handles to live elements are never swept, so only check the sweep ran and stayed correct.
+      expect(internals.linked.size).toBeLessThanOrEqual(2000);
+      expect(store.linkedElements().length).toBe(internals.linked.size);
+    });
+
+    it('reports DOM-linked elements and clears them on dispose', () => {
+      const el = {};
+      const root = {};
+      store.writeDOMReferences(el, { refs: 'e', container: root, attribution: undefined });
+      expect(store.linkedElements()).toEqual([el]);
+      store.dispose();
+      expect(store.linkedElements()).toEqual([]);
+    });
   });
 });

@@ -2,6 +2,7 @@ import type { ReferenceAttribution } from '@contentful/experiences-sdk-core';
 import { createScopedLogger } from '@contentful/optimization-api-client/logger';
 import type {
   DOMReferenceInput,
+  ReferenceChange,
   ExperienceReferences,
   PlanOccurrence,
   ReferenceScope,
@@ -12,6 +13,9 @@ import { parseReferenceAttribution, parseReferenceRecords } from './validate.js'
 const log = createScopedLogger('Experiences:References');
 
 const noop = (): void => undefined;
+
+const MIN_SWEEP = 256;
+const NO_CHANGE: ReferenceChange = Object.freeze({ linked: [], unlinked: [] });
 
 const isObjectLike = (value: unknown): value is object =>
   (typeof value === 'object' && value !== null) || typeof value === 'function';
@@ -29,9 +33,30 @@ const everyRecord = (
   return true;
 };
 
-/** Records are small and JSON-shaped, so a serialized comparison is exact and cheap. */
+const sameValue = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((item, i) => sameValue(item, b[i]));
+  }
+  // Records are open objects. A nested object we do not model is compared exactly, once, here.
+  return (
+    typeof a === 'object' && typeof b === 'object' && a !== null && b !== null && sameFields(a, b)
+  );
+};
+
+const sameFields = (a: object, b: object): boolean => {
+  const left = Object.entries(a);
+  return (
+    left.length === Object.keys(b).length &&
+    left.every(
+      ([field, value]) => field in b && sameValue(value, (b as Record<string, unknown>)[field])
+    )
+  );
+};
+
+/** Records are flat but open: compare field by field, with arrays compared by element. */
 const sameRecord = (a: ReferenceAttribution | undefined, b: ReferenceAttribution): boolean =>
-  a !== undefined && JSON.stringify(a) === JSON.stringify(b);
+  a !== undefined && sameFields(a, b);
 
 /** What one occurrence holds: its plan identity (shared records) or its own records. */
 interface Held {
@@ -51,6 +76,12 @@ interface Registration {
 }
 
 type LinkCandidate = Pick<Registration, 'occurrence' | 'key' | 'fallback'>;
+
+/** What one element holds: its links and the weak handle `linkedElements` enumerates. */
+interface ElementLinks<TElement extends object> {
+  registrations: Registration[];
+  readonly handle: WeakRef<TElement>;
+}
 
 interface ParsedBlob {
   readonly raw: string;
@@ -77,10 +108,16 @@ export class ExperienceReferenceStore<
   private held = new Map<PlanOccurrence, Held>();
   /** Occurrences contributing records to each identity. */
   private identities = new Map<string, Set<Held>>();
-  private readonly elements = new WeakMap<object, Registration[]>();
+  private readonly elements = new WeakMap<object, ElementLinks<TElement>>();
   private containers = new Map<object, ContainerEntry>();
   private readonly blobs = new WeakMap<object, ParsedBlob>();
-  private listeners = new Set<() => void>();
+  private listeners = new Set<(change: ReferenceChange<TElement>) => void>();
+  /** Weak handles to elements holding at least one link, for `linkedElements`. */
+  private readonly linked = new Set<WeakRef<TElement>>();
+  /** Sweep dead handles once `linked` grows past this, so missed releases cannot grow it forever. */
+  private sweepAt = MIN_SWEEP;
+  /** Link changes since the last flush: true is linked, false is unlinked. A flip back cancels out. */
+  private pending = new Map<TElement, boolean>();
   private disposed = false;
   private batchDepth = 0;
   private dirty = false;
@@ -154,7 +191,10 @@ export class ExperienceReferenceStore<
       fallback: record,
     });
     if (changed) this.notify();
-    return this.unlinkOnce(element, [registration]);
+    const unlink = this.unlinkOnce(element, [registration]);
+    return () => {
+      if (unlink()) this.notify();
+    };
   }
 
   writeDOMReferences(element: TElement, input: DOMReferenceInput): () => void {
@@ -184,7 +224,7 @@ export class ExperienceReferenceStore<
     if (changed) this.notify();
 
     let released = false;
-    const unlink = this.unlinkOnce(element, registrations, false);
+    const unlink = this.unlinkOnce(element, registrations);
     return () => {
       if (released) return;
       released = true;
@@ -201,7 +241,7 @@ export class ExperienceReferenceStore<
   lookup(element: TElement): readonly ResolvedReference[] {
     if (this.inert()) return [];
     const resolved: ResolvedReference[] = [];
-    for (const registration of this.elements.get(element) ?? []) {
+    for (const registration of this.elements.get(element)?.registrations ?? []) {
       const reference = this.resolve(registration);
       if (reference) {
         resolved.push({ key: registration.key, reference, occurrence: registration.occurrence });
@@ -210,7 +250,23 @@ export class ExperienceReferenceStore<
     return resolved;
   }
 
-  subscribe(listener: () => void): () => void {
+  linkedElements(): readonly TElement[] {
+    return this.inert() ? [] : this.sweep();
+  }
+
+  /** Drop handles whose element was collected, and return the live elements. */
+  private sweep(): TElement[] {
+    const live: TElement[] = [];
+    for (const handle of this.linked) {
+      const element = handle.deref();
+      if (element === undefined) this.linked.delete(handle);
+      else live.push(element);
+    }
+    this.sweepAt = Math.max(MIN_SWEEP, live.length * 2);
+    return live;
+  }
+
+  subscribe(listener: (change: ReferenceChange<TElement>) => void): () => void {
     if (this.disposed) return noop;
     this.listeners.add(listener);
     return () => {
@@ -224,6 +280,8 @@ export class ExperienceReferenceStore<
     this.identities.clear();
     this.containers.clear();
     this.listeners.clear();
+    this.linked.clear();
+    this.pending.clear();
   }
 
   private inert(): boolean {
@@ -289,7 +347,8 @@ export class ExperienceReferenceStore<
     element: TElement,
     candidate: LinkCandidate
   ): { registration: Registration; changed: boolean } {
-    const list = this.elements.get(element) ?? [];
+    const links = this.elements.get(element) ?? this.createLinks(element);
+    const list = links.registrations;
     const existing = list.find(
       (r) => r.occurrence === candidate.occurrence && r.key === candidate.key
     );
@@ -302,28 +361,24 @@ export class ExperienceReferenceStore<
     }
     const registration: Registration = { ...candidate, count: 1 };
     list.push(registration);
-    this.elements.set(element, list);
+    if (list.length === 1) this.mark(element, links.handle, true);
     return { registration, changed: true };
   }
 
-  /** Release one owner of each link. A link is removed when its last owner releases. */
-  private unlinkOnce(
-    element: TElement,
-    registrations: readonly Registration[],
-    notify = true
-  ): () => boolean {
+  /**
+   * Release one owner of each link. A link is removed when its last owner releases. Returns the
+   * release, which reports whether a link went away. The caller notifies.
+   */
+  private unlinkOnce(element: TElement, registrations: readonly Registration[]): () => boolean {
     let done = false;
     return () => {
       if (done || this.disposed) return false;
       done = true;
       const gone = registrations.filter((r) => --r.count <= 0);
-      const list = this.elements.get(element);
-      if (gone.length === 0 || !list) return false;
-      this.elements.set(
-        element,
-        list.filter((r) => !gone.includes(r))
-      );
-      if (notify) this.notify();
+      const links = this.elements.get(element);
+      if (gone.length === 0 || !links) return false;
+      links.registrations = links.registrations.filter((r) => !gone.includes(r));
+      if (links.registrations.length === 0) this.mark(element, links.handle, false);
       return true;
     };
   }
@@ -343,18 +398,48 @@ export class ExperienceReferenceStore<
     }
   }
 
+  private createLinks(element: TElement): ElementLinks<TElement> {
+    const links = { registrations: [], handle: new WeakRef(element) };
+    this.elements.set(element, links);
+    return links;
+  }
+
+  /** Track an element's first link or last unlink for `linkedElements` and the next notification. */
+  private mark(element: TElement, handle: WeakRef<TElement>, linked: boolean): void {
+    if (linked) {
+      this.linked.add(handle);
+      if (this.linked.size > this.sweepAt) this.sweep();
+    } else this.linked.delete(handle);
+    if (this.pending.get(element) === !linked) this.pending.delete(element);
+    else this.pending.set(element, linked);
+  }
+
   private notify(): void {
     if (this.batchDepth > 0) this.dirty = true;
     else this.flush();
   }
 
   private flush(): void {
+    if (this.listeners.size === 0) {
+      this.pending.clear();
+      return;
+    }
+    const change = this.takeChange();
     for (const listener of [...this.listeners]) {
       try {
-        listener();
+        listener(change);
       } catch (error) {
         log.warn('A reference listener threw', error);
       }
     }
+  }
+
+  private takeChange(): ReferenceChange<TElement> {
+    if (this.pending.size === 0) return NO_CHANGE as ReferenceChange<TElement>;
+    const change: { linked: TElement[]; unlinked: TElement[] } = { linked: [], unlinked: [] };
+    for (const [element, linked] of this.pending)
+      change[linked ? 'linked' : 'unlinked'].push(element);
+    this.pending.clear();
+    return change;
   }
 }
