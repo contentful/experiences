@@ -170,7 +170,7 @@ bundle includes its runtime dependencies and exposes the
 ```
 
 The UMD builds directly from the SDK class module, following Optimization's Web
-SDK distribution pattern. Helpers such as `getTrackingAttributes` remain available
+SDK distribution pattern. Helpers such as `resolveExperienceTrackingAttributes` remain available
 through the existing `./tracking-attributes` module entry and can be included in
 an application's asset build. The UMD artifact is served directly; the package's
 supported module subpaths remain the exports listed above.
@@ -836,8 +836,8 @@ expiry. See the
 
 ## Interaction tracking
 
-Automatic discovery uses rendered plan boundaries through the existing
-`getTrackingAttributes` helper. There is no separate tracking-session API. The
+Automatic discovery uses rendered plan boundaries through the runtime's
+`resolveExperienceTrackingAttributes` helper. There is no separate tracking-session API. The
 five Optimization-compatible controls remain available for explicit configuration
 and manual observation.
 
@@ -882,12 +882,12 @@ rootMargin?: string }`. Repeated enables with unchanged effective options preser
   case-insensitive; values other than `true`/`false` fall back to automatic
   behavior. Attribute opt-ins and manual enables remain subject to consent.
 - Unlike Optimization's entry metadata, `data` is an Experiences
-  `TrackingAttribution` (an actual value from `plan.attribution.scopes`). This is
+  `TrackingAttribution` (an actual reference record from the plan attribution). This is
   the content-model adaptation: views support Experiences and Fragments, while
   clicks/hovers support Fragments. Valid manual data takes precedence over the
-  element's automatic scopes, so there is no duplicate automatic measurement.
+  element's automatic references, so there is no duplicate automatic measurement.
   Invalid or absent data falls back to the element's automatic attribution.
-  An element with manual data needs no `data-ctfl-scopes` attribute or lookup.
+  An element with manual data needs no `data-ctfl-refs` attribute or lookup.
   Explicit registrations can observe any connected element, including headers or
   portals outside rendered Experience containers. View `root` options configure
   IntersectionObserver; automatic discovery follows the rendered boundaries.
@@ -918,10 +918,11 @@ defaults, while explicit `enableElement`/`disableElement` overrides still win.
 Hovers and clicks are unaffected.
 
 Each actual root is an independent view occurrence, using exactly its final
-`data-ctfl-scopes` token from the nearest plan attribution boundary. Invalid or
+`data-ctfl-refs` token from the nearest plan attribution boundary. Invalid or
 missing final attribution leaves that root untracked. The existing DOM observer
 handles subtree/metadata changes and preserves unchanged occurrences. Nested
-markers do not duplicate views. Marker removal restores ordinary policy; consent
+markers do not duplicate views. Nested tracked elements are observed, not skipped:
+a parent's view counts every box its contents render. Marker removal restores ordinary policy; consent
 withdrawal and reset discard old intervals, with declared markers eligible for
 fresh measurement after grant/reset. This is an Experiences attribution source
 extension; it reuses the existing detectors, consent, queues and lifecycle rather
@@ -939,25 +940,30 @@ manual registration, attribute opt-in or automatic enable will need the
 attribution. Plans supplied by Node or free fetch functions also need an explicit
 source-map request.
 
-Use the existing helper twice in your renderer: once for each rendered plan's
+Use the helper twice in your renderer: once for each rendered plan's
 container and once for each node's actual roots:
 
 ```tsx
-import { getTrackingAttributes, useContentfulComponent } from '@contentful/experiences-react';
+import {
+  resolveExperienceTrackingAttributes,
+  useContentfulComponent,
+} from '@contentful/experiences-react';
 
 // The application's existing container, including for server-rendered plans.
 function TrackedExperience({ plan, children }) {
-  return <div {...getTrackingAttributes(plan.attribution)}>{children}</div>;
+  return <div {...resolveExperienceTrackingAttributes(plan.attribution)}>{children}</div>;
 }
 
 function Hero({ title }) {
   const contentful = useContentfulComponent();
-  return <section {...getTrackingAttributes(contentful?.attribution)}>{title}</section>;
+  return (
+    <section {...resolveExperienceTrackingAttributes(contentful?.attribution)}>{title}</section>
+  );
 }
 ```
 
 The plan form emits `data-ctfl-attribution`, containing only scope attribution;
-the node form emits opaque `data-ctfl-scopes` keys. The serialized scope records
+the node form emits opaque `data-ctfl-refs` keys. The serialized scope records
 contain only event attribution fields, including bound entry IDs; duplicate keys
 and unrelated caller fields are omitted. The nearest attribution
 container supplies the lookup and occurrence identity. Two containers rendering
@@ -1198,7 +1204,7 @@ Destination fetches retain their ordinary Delivery source.
   offline queue is in memory only, and withdrawing event consent discards it. Automatic interaction
   tracking uses the direct Analytics methods.
 - No framework adapter stamps tracked elements for you; components spread
-  `getTrackingAttributes` onto their outermost element.
+  `resolveExperienceTrackingAttributes` onto their outermost element.
 - Live Preview plans carry no source map unless the preview-session endpoints
   return one, so they have no attribution.
 - No server request facade; use `@contentful/experiences-node` for request-scoped server work.

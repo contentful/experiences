@@ -1,7 +1,7 @@
 import type { TrackingAttribution } from '../attribution.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { advance, makeElement, setDocumentVisibility } from '../../test/dom.js';
-import { TRACKING_SCOPES_ATTRIBUTE } from '../../tracking-attributes.js';
+import { TRACKING_REFS_ATTRIBUTE } from '../../tracking-attributes.js';
 import { EXPERIENCE, FRAGMENT } from '../../test/fixtures/tracking-attribution.js';
 import { keyOf, lookup, click, resetDetectorKeys } from '../../test/detectors.js';
 import { createClickDetector } from './create-click-detector.js';
@@ -25,7 +25,7 @@ describe('createClickDetector', () => {
     const trackClick = vi.fn().mockResolvedValue(true);
     const detector = createClickDetector(trackClick, lookup(new Map(entries)));
     for (const [element] of entries) {
-      element.setAttribute(TRACKING_SCOPES_ATTRIBUTE, keyOf(element));
+      element.setAttribute(TRACKING_REFS_ATTRIBUTE, keyOf(element));
       detector.onElementAdded(element, keyOf(element));
     }
     detector.start();
@@ -179,7 +179,7 @@ describe('createClickDetector', () => {
     const fragment = makeElement();
     const button = document.createElement('button');
     fragment.append(button);
-    fragment.setAttribute(TRACKING_SCOPES_ATTRIBUTE, 'outer inner');
+    fragment.setAttribute(TRACKING_REFS_ATTRIBUTE, 'outer inner');
     const trackClick = vi.fn().mockResolvedValue(true);
     const detector = createClickDetector(trackClick, (key) => ({ ...FRAGMENT, entityId: key }));
     detector.onElementAdded(fragment, 'outer');

@@ -1,4 +1,3 @@
-import { TRACKING_SCOPES_ATTRIBUTE } from '../../tracking-attributes.js';
 import { CAN_ADD_LISTENERS } from '../observer-support.js';
 
 import type { ElementState } from './element-view-observer-support.js';
@@ -52,13 +51,15 @@ export const getElementDisplay = (element: Element): string =>
 export const isDisplayContentsElement = (element: Element): boolean =>
   getElementDisplay(element) === 'contents';
 
-/** A nested tracked node is measured by its own observation, not its parent's. */
-const isNestedTrackedElement = (element: Element): boolean =>
-  element.hasAttribute(TRACKING_SCOPES_ATTRIBUTE);
-
 const hasVisibleText = (node: ChildNode): boolean =>
   node.nodeType === Node.TEXT_NODE && !!node.textContent?.trim();
 
+/*
+ * Nested tracked elements are not skipped. The parent's visibility is whatever its contents
+ * render, so a nested wrapper's boxes count toward it, and a `display: contents` wrapper is
+ * descended into like any other, however many wrappers deep. Skipping them hid a short nested
+ * Fragment beside a tall sibling: the parent saw one target and observed only the tall one.
+ */
 const collectRenderedTargets = (element: Element): RenderedTargets => {
   const targets: Element[] = [];
   let hasText = false;
@@ -71,7 +72,6 @@ const collectRenderedTargets = (element: Element): RenderedTargets => {
       }
 
       if (!(node instanceof Element)) return;
-      if (isNestedTrackedElement(node)) return;
 
       const display = getElementDisplay(node);
       if (display === 'none') return;

@@ -149,12 +149,16 @@ failed flushes retry with the shared backoff and circuit policy. Node sends
 immediately. The SDK does not persist event data durably. Session preview suppresses events
 independently of Live Preview connection status. The Web
 runtime automatically tracks views, hovers, and clicks on elements carrying
-`data-ctfl-scopes`, resolved within the nearest `data-ctfl-attribution` plan
-container, and sends through the same direct methods. Container DOM identity
-separates repeated presentations; shared keys retain multi-root grouping. `getTrackingAttributes` lives in core and is re-exported by every
-adapter and by the `@contentful/experiences-web/tracking-attributes` subpath; no
+`data-ctfl-refs`, resolved within the nearest `data-ctfl-attribution` plan
+container, and sends through the same direct methods. The scanner writes each
+element's refs into the runtime reference store (`ContentfulExperiences.references`)
+and reads them back with `lookup`; only `Experience` and `ExperienceFragment`
+references are tracked, and nested tracked elements are observed, not skipped.
+Container DOM identity separates repeated presentations; shared keys retain
+multi-root grouping. `resolveExperienceTrackingAttributes` lives in the runtime and
+is re-exported by the `@contentful/experiences-web/tracking-attributes` subpath; no
 adapter stamps attributes for you: renderers spread plan attribution onto each
-Experience container and node attribution onto its outermost elements.
+Experience container and reference attribution onto its outermost elements.
 Configure optional `preview` capability once. A nonempty, trimmed
 `preview_session_id` from the browser URL activates Web preview; managed server
 routers use the incoming request URL. Bare Node integrations pass request-local
